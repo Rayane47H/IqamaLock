@@ -251,7 +251,8 @@ expect("remembered as left early", "=left" in stored())
 picture("27-opened")
 
 print("== a lock that ends by itself")
-settings(**{**base, "language": "ar", "theme": "dark"})
+quiet = {f"{p}__enabled": False for p in ["fajr", "dhuhr", "asr", "maghrib", "isha"]}     # only the test lock
+settings(**{**base, **quiet, "language": "ar", "theme": "dark"})
 start()
 tab(4, True)
 sh(f"input swipe {W // 2} {int(H * .7)} {W // 2} {int(H * .3)} 200")

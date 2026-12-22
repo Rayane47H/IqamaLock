@@ -33,7 +33,7 @@ class LockView(
     private val names = ui.column()
     private val verse = ui.column(8)
     private val form = ui.column(12)
-    private val foot = ui.row(12)
+    private val foot = ui.row()
     private val line: EditText
 
     private inner class Picture : LiveView(ui.context, ui.moves) {
@@ -112,9 +112,10 @@ class LockView(
         form.addView(centred(t["em_text"], 15))
         form.addView(centred(t["em_sentence"], 17, true))
         form.addView(line)
-        form.addView(ui.row(10).apply {
+        form.addView(ui.row().apply {
             gravity = Gravity.CENTER
             addView(open)
+            addView(View(ui.context), LinearLayout.LayoutParams(ui.px(10), 1))
             addView(glass(t["em_back"]) { show(false) })
         })
         form.visibility = View.GONE
@@ -123,7 +124,10 @@ class LockView(
 
         foot.gravity = Gravity.CENTER
         foot.addView(glass(t["call"]) { phone() })
-        if (ui.store.emergencyExit) foot.addView(glass(t["emergency"]) { show(true) })
+        if (ui.store.emergencyExit) {
+            foot.addView(View(ui.context), LinearLayout.LayoutParams(ui.px(12), 1))
+            foot.addView(glass(t["emergency"]) { show(true) })
+        }
         addView(foot, LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         if (ui.moves) {
             alpha = 0f
