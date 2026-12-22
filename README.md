@@ -2,7 +2,7 @@
 
 Locks your Windows PC at prayer time, so you get up and pray. Free and open source.
 
-[العربية](README.ar.md)
+[العربية](README.ar.md) · [Android app](android/README.md)
 
 ![The lock screen](docs/lock.png)
 
@@ -73,7 +73,7 @@ Fixes and ideas are welcome: open an issue or a pull request. Useful things to d
 
 - Translate it. Copy one block in `iqamalock/i18n.py`.
 - Check the times for your city against your mosque and report differences.
-- An Android version is planned.
+- Try the Android app on your phone and tell us which model it works on.
 
 ## Code signing and privacy
 

@@ -221,6 +221,8 @@ for ringer in ("SILENT", "NORMAL"):
 
 time.sleep(1)
 foot = H * .885 + (H * .115) / 2
+if int(sh("getprop ro.build.version.sdk")) < 30:       # three buttons at the bottom
+    foot = H - 48 * density - 35 * density
 sh(f"input tap {int(W * .68)} {int(foot)}")
 time.sleep(3)
 picture("25-emergency")
@@ -285,7 +287,15 @@ print(adb("install", sys.argv[3]))
 start()
 sh("input tap %d %d" % (W / 2, H * .24))
 time.sleep(1)
-sh("input text cassino")
+# A city with no lock near this moment, so that only the test lock can start.
+clock = datetime.datetime.fromtimestamp(int(sh("date +%s")), datetime.timezone.utc)
+minute = datetime.timedelta(minutes=1)
+free = next(name for name, lat, lon in (("cassino", 41.49, 13.83), ("tokyo", 35.69, 139.69), ("lima", -12.04, -77.03),
+                                        ("delhi", 28.65, 77.23), ("nairobi", -1.28, 36.82))
+            if all(not at + 3 * minute < clock < at + 28 * minute
+                   for d in (-1, 0, 1) for p, at in prayer_times(clock.date() + datetime.timedelta(days=d), lat, lon).items()
+                   if p != "sunrise"))
+sh("input text " + free)
 time.sleep(6)
 sh("input tap %d %d" % (W / 3, H * .295))
 time.sleep(5)

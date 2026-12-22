@@ -363,11 +363,11 @@ class Scene(private val dp: Float) {
 }
 
 /** The full-screen picture of a lock. Still parts are drawn once, the rest each frame. */
-class LockScene(private val w: Int, private val h: Int, private val prayer: String, private val dp: Float) {
+class LockScene(private val w: Int, private val h: Int, private val prayer: String, private val dp: Float, foot: Float) {
     private val sky = SKIES.getValue(prayer)
     private val scene = Scene(dp)
     private val k = min(h.toFloat(), w * 1.7f)      // one measure for phones, tablets and foldables
-    val opening = RectF((w - min(w * .84f, k * .8f)) / 2, h * .065f, (w + min(w * .84f, k * .8f)) / 2, h * .885f)
+    val opening = RectF((w - min(w * .84f, k * .8f)) / 2, h * .065f, (w + min(w * .84f, k * .8f)) / 2, min(h * .885f, h - foot))
     private val inner = Scene.arch(opening)
     private val rim = k * .016f
     private val frame = Scene.arch(RectF(opening.left - rim, opening.top - rim * 1.3f, opening.right + rim, opening.bottom))

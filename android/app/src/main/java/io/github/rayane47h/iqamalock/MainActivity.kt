@@ -41,6 +41,7 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         store = Store(this)
         tab = saved?.getInt("tab") ?: if (store.city == null) 2 else 0
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         root = FrameLayout(this)
         setContentView(root)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)

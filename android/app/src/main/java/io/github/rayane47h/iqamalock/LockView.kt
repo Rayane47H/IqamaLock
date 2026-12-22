@@ -22,7 +22,7 @@ import android.widget.TextView
 /** The full-screen prayer lock. */
 @SuppressLint("ViewConstructor")
 class LockView(
-    private val ui: Ui, private val session: Session, title: String,
+    private val ui: Ui, private val session: Session, title: String, private val bar: Int,
     private val leave: () -> Unit, phone: () -> Unit,
 ) : FrameLayout(ui.context) {
     private val t = ui.t
@@ -41,7 +41,7 @@ class LockView(
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             if (w == 0 || h == 0) return
-            val s = LockScene(w, h, session.prayer, ui.dp)
+            val s = LockScene(w, h, session.prayer, ui.dp, (bar + ui.px(70)).toFloat())
             scene = s
             this@LockView.post { place(s) }
         }
@@ -151,7 +151,7 @@ class LockView(
             topMargin = (s.opening.top + height0() * .17f).toInt()
         }
         (foot.layoutParams as LayoutParams).bottomMargin =
-            ((height - s.opening.bottom - ui.px(48)) / 2).toInt().coerceAtLeast(ui.px(8))
+            bar + ((height - bar - s.opening.bottom - ui.px(48)) / 2).toInt().coerceAtLeast(ui.px(8))
         column.requestLayout()
         foot.requestLayout()
     }

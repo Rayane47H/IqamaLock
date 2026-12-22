@@ -123,7 +123,7 @@ class LockService : Service() {
     private fun show(s: Session) {
         if (view != null) return
         val look = Ui(ContextThemeWrapper(this, android.R.style.Theme_Material_NoActionBar), store)
-        val v = LockView(look, s, title, leave = { finish("left") }, phone = ::dial)
+        val v = LockView(look, s, title, barHeight(), leave = { finish("left") }, phone = ::dial)
         try {
             windows.addView(v, params())
         } catch (_: WindowManager.BadTokenException) {      // the permission was just taken away
@@ -132,6 +132,15 @@ class LockService : Service() {
         view = v
         v.requestFocus()
         cover()
+    }
+
+    /** The phone's own buttons, or the gesture line, at the bottom. */
+    @android.annotation.SuppressLint("DiscouragedApi", "InternalInsetResource")
+    private fun barHeight(): Int {
+        if (Build.VERSION.SDK_INT >= 30) return windows.maximumWindowMetrics.windowInsets
+            .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
     }
 
     private fun cover() = startActivity(Intent(this, LockActivity::class.java)
