@@ -71,6 +71,7 @@ class MainActivity : Activity() {
             insets
         }
         build()
+        if (store.city == null) Thread { Cities.load(applicationContext) }.start()
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -289,7 +290,10 @@ class TabBar(private val ui: Ui, private var at: Int, private val low: Int, priv
         /** Drawn in a 22 by 22 box around the middle. */
         private fun icon(c: Canvas, pen: Paint, full: Paint) {
             when (i) {
-                0 -> c.drawPath(Scene.mosque(0f, 10f, 13f), full)
+                0 -> {      // the arch of the app's own sign
+                    c.drawPath(Scene.arch(RectF(-8f, -11f, 8f, 9.5f)), pen)
+                    c.drawCircle(0f, 1.5f, 2.6f, full)
+                }
                 1 -> {
                     c.drawCircle(0f, 0f, 9f, pen)
                     c.drawPath(Path().apply { moveTo(0f, -5f); lineTo(0f, .5f); lineTo(4f, 3f) }, pen)

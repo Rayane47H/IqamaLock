@@ -10,7 +10,9 @@ android {
     defaultConfig {
         applicationId = "io.github.rayane47h.iqamalock"
         minSdk = 26
-        targetSdk = 35
+        // 34 on purpose: from 35 on, Android no longer lets the lock come back
+        // to the front after the phone's own Settings have hidden it.
+        targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
     }
@@ -26,7 +28,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    lint { abortOnError = true }
+    lint {
+        abortOnError = true
+        disable += "OldTargetApi"
+    }
 }
 
 // The city list is the same file the Windows program uses.

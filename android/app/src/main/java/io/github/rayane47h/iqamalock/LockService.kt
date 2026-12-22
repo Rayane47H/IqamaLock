@@ -19,8 +19,6 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.ContextThemeWrapper
 import android.view.Gravity
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import java.time.Instant
 
@@ -35,6 +33,7 @@ class LockService : Service() {
     private var title = ""
     private var view: LockView? = null
     private var asideUntil = 0L
+    private var lost = 0
 
     companion object {
         private const val TEST_SECONDS = 20L
@@ -61,6 +60,7 @@ class LockService : Service() {
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, note)
 
+        if (session != null && view != null) return START_STICKY
         if (session == null) session = store.session() ?: begin(intent?.getBooleanExtra("test", false) == true)
         val s = session
         if (s == null) {
@@ -110,7 +110,13 @@ class LockService : Service() {
         // Never cover a phone call, ringing or answered.
         val calling = audio.mode != AudioManager.MODE_NORMAL
         if (calling || now < asideUntil) hide() else show(s)
-        view?.tick()
+        view?.let {
+            it.tick()
+            // Something else took the front: the notification shade, or the
+            // phone's Settings, which hide the lock. Go back over it.
+            lost = if (it.hasWindowFocus()) 0 else lost + 1
+            if (lost % 5 == 3) cover()
+        }
         handler.postDelayed(::tick, 250)
     }
 
@@ -125,11 +131,11 @@ class LockService : Service() {
         }
         view = v
         v.requestFocus()
-        if (Build.VERSION.SDK_INT >= 30) v.windowInsetsController?.run {
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsets.Type.systemBars())
-        }
+        cover()
     }
+
+    private fun cover() = startActivity(Intent(this, LockActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
 
     private fun params(): WindowManager.LayoutParams {
         val size = if (Build.VERSION.SDK_INT >= 30) {
@@ -173,6 +179,7 @@ class LockService : Service() {
         store.saveSession(null)
         val v = view
         view = null
+        LockActivity.close()
         if (v != null && result == "kept" && store.animations) {
             v.animate().alpha(0f).setDuration(500).withEndAction {
                 windows.removeViewImmediate(v)

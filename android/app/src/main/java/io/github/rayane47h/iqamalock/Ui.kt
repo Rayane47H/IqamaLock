@@ -81,6 +81,7 @@ class Ui(val context: Context, val store: Store) {
     fun button(value: String, kind: Kind = Kind.FILLED, action: () -> Unit) =
         text(value, 16, true, when (kind) { Kind.FILLED -> c.onTeal; Kind.PLAIN -> c.strong; Kind.DANGER -> c.onCoral }).apply {
             gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
             minHeight = px(48)
             setPadding(px(18), px(10), px(18), px(10))
             background = touch(when (kind) {
@@ -140,6 +141,14 @@ class Ui(val context: Context, val store: Store) {
         val time = at.atZone(ZoneId.systemDefault())
         val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm a"
         return "\u2066" + DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(time) + "\u2069"
+    }
+
+    /** "Locks 12:09 to 12:24 PM" */
+    fun locks(lock: Lock): String {
+        var start = clock(lock.start)
+        val end = clock(lock.end)
+        if (start.takeLast(3) == end.takeLast(3) && 'M' in start) start = start.dropLast(4) + "\u2069"
+        return t("locks", "start" to start, "end" to end)
     }
 
     /** "29 December, 13:05" in the app's language. */
@@ -227,6 +236,7 @@ fun stepper(ui: Ui, key: String, step: Int, name: String, sign: Boolean = false,
     for ((sym, way) in listOf("\u2212" to -1, "+" to 1)) {
         keys += ui.text(sym, 21, true, ui.c.strong).apply {
             gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
             background = ui.touch(ui.rounded(ui.c.panel, 11))
             contentDescription = "$name $sym"
             ui.asButton(this)
@@ -255,7 +265,7 @@ abstract class LiveView(context: Context, private val moves: Boolean) : View(con
 
     final override fun onDraw(c: Canvas) {
         frame(c)
-        if (moves && isShown) postInvalidateOnAnimation()
+        if (moves && isShown) postInvalidateDelayed(26)      // about 30 pictures a second
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {

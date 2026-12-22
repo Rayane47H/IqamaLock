@@ -136,6 +136,7 @@ class LockView(
 
     private fun glass(value: String, action: () -> Unit): TextView = ui.text(value, 16, false, white).apply {
         gravity = Gravity.CENTER
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
         minHeight = ui.px(48)
         setPadding(ui.px(20), ui.px(10), ui.px(20), ui.px(10))
         background = ui.touch(ui.rounded(0, 12).apply { setColor(tint(white, .16f)) }, white)

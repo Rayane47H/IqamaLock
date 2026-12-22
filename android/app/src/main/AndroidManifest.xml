@@ -36,6 +36,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Lies under the lock, so that the app that was open pauses. -->
+        <activity
+            android:name=".LockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=".lock" />
+
         <service
             android:name=".LockService"
             android:exported="false"

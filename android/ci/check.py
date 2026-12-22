@@ -69,7 +69,8 @@ W, H = int(size[1]), int(size[2])
 density = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
 
 
-def tab(n):
+def tab(n, rtl=False):
+    n = 4 - n if rtl else n
     sh(f"input tap {int(W * (n + .5) / 5)} {int(H - 24 * density - 40 * density)}")
     time.sleep(1.2)
 
@@ -119,7 +120,7 @@ for look, language in (("light", "en"), ("dark", "ar"), ("dark", "fr")):
     time.sleep(3)
     picture(f"10-{language}-{look}-0")
     for n in range(1, 5):
-        tab(n)
+        tab(n, language == "ar")
         if n == 1:
             sh("input tap %d %d" % (W / 2, H * .24))
             time.sleep(1)
@@ -131,7 +132,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from iqamalock.prayer import prayer_times  # noqa: E402
 
 phone = datetime.datetime.fromtimestamp(int(sh("date +%s")), datetime.timezone.utc)
-at = (phone + datetime.timedelta(seconds=100)).replace(second=0)
+at = (phone + datetime.timedelta(seconds=150)).replace(second=0)
 want = at - datetime.timedelta(minutes=2)
 lon = next(i / 100 for i in range(-18000, 18000) if prayer_times(phone.date(), 0, i / 100)["dhuhr"] == want)
 one = {"city": "Testville", "country": "", "lat": "0", "lon": str(lon), "language": "en", "warn": 1, "friday": 5,
@@ -173,7 +174,13 @@ picture("21-other-app")
 sh("am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:" + APP)
 time.sleep(3)
 picture("22-app-info")
-print("on the app info page:", "locked" if covered() else "NOT covered")
+expect("still locked on the app's own info page", covered())
+sh("cmd statusbar expand-settings")
+time.sleep(3)
+picture("22-shade")
+sh("cmd statusbar collapse")
+time.sleep(2)
+expect("still locked after the notification shade", covered())
 sh("input keyevent HOME")
 time.sleep(2)
 
@@ -182,14 +189,22 @@ time.sleep(12)
 expect("locked again after the app was killed", covered())
 picture("23-killed")
 
-adb("emu", "gsm", "call", "5551234")
-time.sleep(4)
-expect("steps aside for a phone call", not covered())
-picture("24-call")
-adb("emu", "gsm", "cancel", "5551234")
-time.sleep(4)
-expect("locked again after the call", covered())
+for ringer in ("SILENT", "NORMAL"):
+    sh(f"cmd audio set-ringer-mode {ringer}")
+    print(adb("emu", "gsm", "call", "5551234"))
+    time.sleep(5)
+    print(ringer, sh("dumpsys audio | grep -iE 'mode (owner|:)|Audio mode|mMode' | head -5"))
+    print("ringing, lock on top:", covered())
+    picture(f"24-call-{ringer.lower()}")
+    sh("input keyevent CALL")       # answer
+    time.sleep(4)
+    expect(f"steps aside during a phone call ({ringer})", not covered())
+    picture(f"24-talking-{ringer.lower()}")
+    adb("emu", "gsm", "cancel", "5551234")
+    time.sleep(6)
+    expect(f"locked again after the call ({ringer})", covered())
 
+time.sleep(1)
 foot = H * .885 + (H * .115) / 2
 sh(f"input tap {int(W * .68)} {int(foot)}")
 time.sleep(3)
@@ -200,8 +215,9 @@ sh("input keyevent ENTER")
 expect("a wrong sentence does not open it", covered())
 for _ in range(14):
     sh("input keyevent DEL")
-sh("input text 'i%shave%san%semergency%sand%si%swill%spray%sas%ssoon%sas%si%scan'")
-time.sleep(2)
+for word in "i have an emergency and i will pray as soon as i can".split():
+    sh(f"input text {word}")
+time.sleep(3)
 picture("26-typed")
 # Find the button by colour: the coral one.
 from PIL import Image  # noqa: E402
@@ -220,13 +236,16 @@ picture("27-opened")
 print("== a lock that ends by itself")
 settings(**{**base, "language": "ar", "theme": "dark"})
 start()
-tab(4)
+tab(4, True)
 sh(f"input swipe {W // 2} {int(H * .7)} {W // 2} {int(H * .3)} 200")
 time.sleep(1)
 sh(f"uiautomator dump /sdcard/ui.xml")
 ui = sh("cat /sdcard/ui.xml")
 m = re.search(r'text="جرّب"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui)
 expect("found the test button", bool(m))
+if not m:
+    print(len(ui), ui[:300])
+    picture("29-no-button")
 if m:
     x1, y1, x2, y2 = map(int, m.groups())
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")

@@ -54,6 +54,9 @@ class Scene(private val dp: Float) {
     private val line = stroke(0xffffff, 1f, dp)
     private val path = Path()
     private val soft = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val puff = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(0f, 0f, 0f, .52f, tint(0xffffff), tint(0xffffff, .35f), Shader.TileMode.CLAMP)
+    }
 
     fun glow(c: Canvas, x: Float, y: Float, radius: Float, rgb: Int, alpha: Float) {
         if (radius < 1 || alpha <= 0) return
@@ -120,19 +123,21 @@ class Scene(private val dp: Float) {
 
     fun moon(c: Canvas, x: Float, y: Float, d: Float, clock: Float) {
         glow(c, x, y, d * 4.5f, 0xcfe6ff, .33f + .05f * wave(clock * .8f))
-        c.drawPath(crescent(x, y, d), white.apply { color = tint(0xfdf3dc) })
+        white.color = tint(0xfdf3dc)
+        c.save()
+        c.translate(x, y)
+        c.scale(d, d)
+        c.drawPath(CRESCENT, white)
+        c.restore()
     }
 
     private fun cloud(c: Canvas, x: Float, y: Float, w: Float, kind: Int, alpha: Float) {
-        val puffs = CLOUDS[kind % 3]
-        val shape = Path()
-        shape.addRoundRect(x + w * .06f, y + w * .38f, x + w * .94f, y + w * .52f, w * .07f, w * .07f, Path.Direction.CW)
-        for (p in puffs) shape.op(Path().apply {
-            addCircle(x + w * p[0], y + w * p[1], w * p[2], Path.Direction.CW)
-        }, Path.Op.UNION)
-        shape.op(Path().apply { addRect(x, y - w, x + w, y + w * .52f, Path.Direction.CW) }, Path.Op.INTERSECT)
-        soft.shader = LinearGradient(0f, y, 0f, y + w * .52f, tint(0xffffff, alpha), tint(0xffffff, alpha * .35f), Shader.TileMode.CLAMP)
-        c.drawPath(shape, soft)
+        puff.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        c.save()
+        c.translate(x, y)
+        c.scale(w, w)
+        c.drawPath(CLOUDS[kind % 3], puff)
+        c.restore()
     }
 
     fun clouds(c: Canvas, r: RectF, clock: Float, strength: Float, size: Float, depth: Float = 1f) {
@@ -169,7 +174,11 @@ class Scene(private val dp: Float) {
         for (i in -2..2) {
             val flicker = .82f + .12f * wave(clock * 2.3f + i * 1.9f) + .06f * wave(clock * 5.1f + i)
             white.color = tint(0xffd28f, night * flicker)
-            c.drawPath(arch(RectF(x + i * s * .2f - s * .035f, base - s * .22f, x + i * s * .2f + s * .035f, base - s * .08f)), white)
+            c.save()
+            c.translate(x + i * s * .2f, base)
+            c.scale(s, s)
+            c.drawPath(WINDOW, white)
+            c.restore()
         }
         for (side in intArrayOf(-1, 1)) {       // lamps on the minarets
             glow(c, x + side * s * .74f, base - s * .944f, s * .16f, 0xffd28f, night * (.55f + .1f * wave(clock * 1.7f + side)))
@@ -208,7 +217,7 @@ class Scene(private val dp: Float) {
         stars(c, r, sky.night, clock, 80)
         val f = sky.sun ?: sky.moon ?: 0f
         val up = sin(PI * f).toFloat()
-        val sx = x(.08f + .84f * f)
+        val sx = x(.38f + .58f * f)
         val sy = r.top + h * (.95f - .74f * up)
         if (sky.sun != null) sun(c, sx, sy, u * .07f, clock, 1 - min(1f, up * 1.7f)) else moon(c, sx, sy, u * .08f, clock)
         clouds(c, r, clock, .10f + .30f * (1 - sky.night), u * .4f)
@@ -216,14 +225,32 @@ class Scene(private val dp: Float) {
         hills(c, r, mix(sky.colours[2], sky.colours[3], .78f), h * .28f, 1f)
         val s = u * .44f
         white.color = tint(sky.colours[4])
-        c.drawPath(mosque(x(.70f), r.bottom, s), white)
+        c.save()
+        c.translate(x(.70f), r.bottom)
+        c.scale(s, s)
+        c.drawPath(MOSQUE, white)
+        c.restore()
         windows(c, x(.70f), r.bottom, s, sky.night, clock)
         palm(c, x(.10f), r.bottom + 2, u * .30f, sky.colours[4], clock, if (mirror) -1f else 1f)
         palm(c, x(.17f), r.bottom + 2, u * .21f, sky.colours[4], clock + 2, if (mirror) 1f else -1f)
     }
 
     companion object {
-        private val CLOUDS = arrayOf(
+        private val MOSQUE by lazy { mosque(0f, 0f, 1f) }
+        private val CRESCENT by lazy { crescent(0f, 0f, 1f) }
+        private val WINDOW by lazy { arch(RectF(-.035f, -.22f, .035f, -.08f)) }
+        private val CLOUDS by lazy {
+            PUFFS.map { puffs ->
+                val big = 1000f       // joining shapes needs whole numbers to be exact
+                Path().apply {
+                    addRoundRect(.06f * big, .38f * big, .94f * big, .52f * big, .07f * big, .07f * big, Path.Direction.CW)
+                    for (p in puffs) op(Path().apply { addCircle(p[0] * big, p[1] * big, p[2] * big, Path.Direction.CW) }, Path.Op.UNION)
+                    op(Path().apply { addRect(0f, -big, big, .52f * big, Path.Direction.CW) }, Path.Op.INTERSECT)
+                    transform(android.graphics.Matrix().apply { setScale(1 / big, 1 / big) })
+                }
+            }
+        }
+        private val PUFFS = arrayOf(
             arrayOf(floatArrayOf(.3f, .37f, .16f), floatArrayOf(.52f, .28f, .24f), floatArrayOf(.72f, .38f, .14f)),
             arrayOf(floatArrayOf(.26f, .39f, .13f), floatArrayOf(.45f, .33f, .18f), floatArrayOf(.66f, .31f, .2f)),
             arrayOf(floatArrayOf(.34f, .32f, .2f), floatArrayOf(.6f, .36f, .16f), floatArrayOf(.78f, .41f, .1f)))
@@ -340,7 +367,7 @@ class LockScene(private val w: Int, private val h: Int, private val prayer: Stri
     private val sky = SKIES.getValue(prayer)
     private val scene = Scene(dp)
     private val k = min(h.toFloat(), w * 1.7f)      // one measure for phones, tablets and foldables
-    val opening = RectF((w - min(w * .84f, k * .8f)) / 2, h * .055f, (w + min(w * .84f, k * .8f)) / 2, h * .885f)
+    val opening = RectF((w - min(w * .84f, k * .8f)) / 2, h * .065f, (w + min(w * .84f, k * .8f)) / 2, h * .885f)
     private val inner = Scene.arch(opening)
     private val rim = k * .016f
     private val frame = Scene.arch(RectF(opening.left - rim, opening.top - rim * 1.3f, opening.right + rim, opening.bottom))
@@ -410,7 +437,7 @@ class LockScene(private val w: Int, private val h: Int, private val prayer: Stri
         c.restore()
 
         for ((i, hx) in floatArrayOf(w * .10f, w * .90f).withIndex()) {
-            val drop = h * .035f
+            val drop = h * .055f
             val swing = 2.6f * wave2(clock * .85f + i * 1.7f)
             c.save()
             c.translate(hx, 0f)

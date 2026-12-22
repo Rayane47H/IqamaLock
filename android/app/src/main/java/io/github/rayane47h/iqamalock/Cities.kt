@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.JsonReader
 import java.io.InputStreamReader
 import java.text.Normalizer
+import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 /** Offline city search. City data: GeoNames, CC BY 4.0. */
@@ -12,8 +13,11 @@ object Cities {
 
     @Volatile private var rows: List<Row>? = null
 
-    fun fold(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFKD)
-        .replace(Regex("\\p{Mn}+"), "").replace('ة', 'ه').replace('ى', 'ي').replace('ٱ', 'ا').trim()
+    private val MARKS = Regex("\\p{Mn}+")
+
+    fun fold(text: String): String = if (text.all { it.code < 128 }) text.lowercase(Locale.ROOT).trim()
+    else Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
+        .replace(MARKS, "").replace('ة', 'ه').replace('ى', 'ي').replace('ٱ', 'ا').trim()
 
     /** Takes about a second the first time: call it away from the main thread. */
     @Synchronized

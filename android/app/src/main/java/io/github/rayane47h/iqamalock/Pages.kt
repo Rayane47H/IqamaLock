@@ -240,7 +240,7 @@ class TodayPage(home: MainActivity) : Page(home, null) {
                 val minutes = maxOf(0, (next.start.epochSecond - now.epochSecond + 59) / 60)
                 val left = if (minutes >= 60) "${minutes / 60} ${t["h"]} ${minutes % 60} ${t["min"]}" else "$minutes ${t["min"]}"
                 val day = LocalDate.parse(next.id.substringBefore('/'))
-                val note = t("locks", "start" to ui.clock(next.start), "end" to ui.clock(next.end)) +
+                val note = ui.locks(next) +
                     if (day > today) " (${t["tomorrow"]})" else ""
                 sky.say(t("next_lock", "prayer" to t[next.title]), t("in_time", "time" to left), note)
             }
@@ -250,7 +250,7 @@ class TodayPage(home: MainActivity) : Page(home, null) {
             fun TextView.put(v: String) { if (text.toString() != v) text = v }
             row.name.put(t[lock.title])
             row.time.put(ui.clock(lock.adhan))
-            row.note.put(if (store.enabled(lock.prayer)) t("locks", "start" to ui.clock(lock.start), "end" to ui.clock(lock.end)) else t["no_lock"])
+            row.note.put(if (store.enabled(lock.prayer)) ui.locks(lock) else t["no_lock"])
             val mark = lock.id == next?.id
             if (row.frame.tag != mark) {
                 row.frame.tag = mark
@@ -328,8 +328,12 @@ class PrayersPage(home: MainActivity) : Page(home, home.ui.t["nav_prayers"]) {
     private fun card(p: String): View {
         val note = soft("", 14)
         fun say() {
-            note.text = "\u2066+${store.number("$p.delay")}\u2069 ${t["min"]}، ${store.number("$p.duration")} ${t["min"]}"
-                .replace("،", if (ui.t.rtl) "،" else ",")
+            val lock = Plan(store).day(LocalDate.now()).find { it.prayer == p }
+            note.text = when {
+                lock == null -> "${store.number("$p.duration")} ${t["min"]}"
+                store.enabled(p) -> ui.locks(lock)
+                else -> t["no_lock"]
+            }
         }
         say()
         val more = ui.column().apply {
@@ -480,7 +484,7 @@ class CityPage(home: MainActivity) : Page(home, home.ui.t["nav_location"]) {
     private companion object { val WORK = Executors.newSingleThreadExecutor()!! }
 }
 
-class StrictPage(home: MainActivity) : Page(home, home.ui.t["strict_title_off"]) {
+class StrictPage(home: MainActivity) : Page(home, home.ui.t["strict_name"]) {
     private var days = 7
     private val confirm = ui.column(12)
 
@@ -492,7 +496,7 @@ class StrictPage(home: MainActivity) : Page(home, home.ui.t["strict_title_off"])
             if (on) {
                 addView(ui.text(t["strict_on"], 19, true))
                 addView(ui.text(t("strict_until", "date" to strictDate()), 17, true, ui.c.teal))
-            }
+            } else addView(ui.text(t["strict_title_off"], 19, true))
             addView(ui.text(t["strict_text"]))
             addView(soft(t[if (store.emergencyExit) "strict_note_exit" else "strict_note_noexit"]))
         })
