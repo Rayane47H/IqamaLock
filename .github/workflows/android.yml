@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write     # only for the preview branch below
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,7 +50,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: false
-          script: python3 android/ci/check.py out/app-debug.apk out/pictures 2>&1 | tee out/check.txt; exit ${PIPESTATUS[0]}
+          script: python3 android/ci/check.py out/app-debug.apk out/pictures > out/check.txt 2>&1
       # Pictures and unsigned test builds, on a branch of their own that is overwritten each time.
       - name: Save the results
         if: always() && github.event_name == 'push'
