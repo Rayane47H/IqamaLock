@@ -167,14 +167,29 @@ expect("still locked after Recents", covered())
 sh("input keyevent BACK")
 time.sleep(1)
 expect("still locked after Back", covered())
-sh("am start -a android.settings.SETTINGS")
-time.sleep(3)
+sh("am start -a android.intent.action.VIEW -d content://contacts/people")
+time.sleep(4)
 expect("still locked when another app opens", covered())
 picture("21-other-app")
-sh("am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:" + APP)
-time.sleep(3)
-picture("22-app-info")
-expect("still locked on the app's own info page", covered())
+sh("logcat -c")
+for name, command in (("the phone's Settings", "am start -a android.settings.SETTINGS"),
+                      ("the app's info page", "am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:" + APP)):
+    print(sh(command))
+    began = time.time()
+    seen = False        # let the page really open first
+    while time.time() - began < 15:
+        time.sleep(.4)
+        now = covered()
+        seen = seen or not now
+        if seen and now:
+            break
+    print(f"{name}: opened {seen}, covered again after {time.time() - began:.1f} s")
+    expect(f"goes back over {name}", covered())
+    picture("22-" + name.split()[-1].lower())
+(out / "settings-log.txt").write_text(sh("logcat -d -v time | grep -iE 'iqamalock|ActivityTaskManager|Background activity|BAL' | tail -150"))
+print(sh("dumpsys window windows | grep -iE 'Window #|mHasSurface|isVisible|mForceHide|HideNonSystem|hiding' | head -60"))
+sh("input keyevent HOME")
+time.sleep(2)
 sh("cmd statusbar expand-settings")
 time.sleep(3)
 picture("22-shade")

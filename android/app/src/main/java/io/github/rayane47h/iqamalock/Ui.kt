@@ -237,7 +237,7 @@ fun stepper(ui: Ui, key: String, step: Int, name: String, sign: Boolean = false,
         keys += ui.text(sym, 21, true, ui.c.strong).apply {
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
-            background = ui.touch(ui.rounded(ui.c.panel, 11))
+            background = ui.touch(ui.rounded(mix(ui.c.panel, ui.c.teal, .13f), 11))
             contentDescription = "$name $sym"
             ui.asButton(this)
             setOnClickListener {
