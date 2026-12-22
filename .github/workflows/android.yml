@@ -41,7 +41,9 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk out/
           cp android/app/build/outputs/apk/release/app-release-unsigned.apk out/
           # The final version, signed with a throw-away key only to try it out.
-          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" sign --ks ~/.android/debug.keystore \
+          keytool -genkeypair -keystore test.keystore -storepass android -keypass android -alias test \
+            -dname "CN=test" -keyalg RSA -validity 2
+          "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" sign --ks test.keystore \
             --ks-pass pass:android --out final-test.apk out/app-release-unsigned.apk
       - name: Let the emulator use the processor
         run: |
