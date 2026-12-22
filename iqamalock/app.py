@@ -14,10 +14,10 @@ from . import APP_NAME, guard, system
 from .config import Config, data_dir
 from .engine import Engine
 from .i18n import LANGUAGES, Translator
+from .ui import motion, theme
 from .ui.lock_screen import LockScreen
 from .ui.main_window import MainWindow, clock
 from .ui.scene import app_icon
-from .ui.widgets import STYLE
 
 TEST_SECONDS = 20
 
@@ -62,26 +62,40 @@ class App(QObject):
             c.set("language", code if code in LANGUAGES else "en")
 
     def make_window(self) -> None:
-        old, page = self.window, 0
-        t = self.t = Translator(self.config["language"])
-        self.qt.setLayoutDirection(Qt.RightToLeft if t.rtl else Qt.LeftToRight)
-        if old:
-            page = old.index
-        w = self.window = MainWindow(self.config, self.engine, t)
+        self.apply_look()
+        w = self.window = MainWindow(self.config, self.engine, self.t)
         w.changed.connect(self.setting_changed)
         w.language_chosen.connect(self.change_language, Qt.QueuedConnection)
+        w.theme_chosen.connect(self.change_theme, Qt.QueuedConnection)
         w.strict_started.connect(self.strict_changed)
         w.test_wanted.connect(lambda: self.engine.start_test(TEST_SECONDS, time.monotonic()) or self.begin())
         w.closed_to_tray.connect(self.say_still_running)
-        if old:
-            w.setGeometry(old.geometry())
-            w.open_page(page)
-            if old.isVisible():
-                w.show()
-            old.quitting = True
-            old.close()
-            old.deleteLater()
         self.make_menu()
+        self.qt.styleHints().colorSchemeChanged.connect(self.system_theme_changed)
+
+    def apply_look(self) -> None:
+        """Language direction, colours and movement, from the settings."""
+        self.t = Translator(self.config["language"])
+        self.qt.setLayoutDirection(Qt.RightToLeft if self.t.rtl else Qt.LeftToRight)
+        chosen = self.config["theme"]
+        theme.use(chosen == "dark" or (
+            chosen == "auto" and self.qt.styleHints().colorScheme() == Qt.ColorScheme.Dark))
+        motion.allow(self.config["animations"])
+        self.qt.setStyleSheet(theme.style())
+
+    def refresh_look(self) -> None:
+        before = self.window.picture()      # taken before the colours change
+        self.apply_look()
+        self.window.change_look(self.t, before)
+        self.make_menu()
+
+    def change_theme(self, value: str) -> None:
+        self.config.set("theme", value)
+        self.refresh_look()
+
+    def system_theme_changed(self, *_) -> None:
+        if self.config["theme"] == "auto":
+            self.refresh_look()
 
     def make_menu(self) -> None:
         self.menu.clear()
@@ -94,11 +108,13 @@ class App(QObject):
     def change_language(self, code: str) -> None:
         if code != self.t.language:
             self.config.set("language", code)
-            self.make_window()
+            self.refresh_look()
 
     def setting_changed(self, key: str) -> None:
         if key == "autostart":
             system.set_autostart(self.config["autostart"])
+        elif key == "animations":
+            motion.allow(self.config["animations"])
 
     def strict_changed(self) -> None:
         self.was_strict = self.config.strict_active()
@@ -152,7 +168,8 @@ class App(QObject):
         self.window.hide()
         test = k.id.startswith("test/")
         self.lock.show(k.prayer, self._name(k), clock(k.end), self.t,
-                       self.config["emergency_exit"], windows_lock=self.config["windows_lock"] and not test)
+                       self.config["emergency_exit"], round((k.end - k.start).total_seconds()),
+                       windows_lock=self.config["windows_lock"] and not test)
         self.lock.set_remaining(self.engine.remaining())
 
     def end(self) -> None:
@@ -205,7 +222,6 @@ def run(argv: list[str]) -> int:
     for f in (Path(__file__).parent / "fonts").glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(f))
     qt.setFont(QFont(["IBM Plex Sans", "IBM Plex Sans Arabic", "Segoe UI"], 11))
-    qt.setStyleSheet(STYLE)
     app = App(qt, "--hidden" in argv)  # noqa: F841 (keeps it alive)
     code = qt.exec()
     only.unlock()

@@ -12,9 +12,12 @@ Locks your Windows PC at prayer time, so you get up and pray. Free and open sour
 - **Emergency exit.** You can leave a lock by typing a sentence. You can turn this off.
 - **Your work stays open.** Nothing is closed. You get a warning a few minutes before.
 - **Private.** No account, no ads, no tracking, no internet connection at all.
+- **A living sky.** The picture follows the real sun and moon of your city, from fajr to isha. Light and dark themes. You can turn the animations off.
 - English, Arabic and French.
 
 ![Today](docs/today.png)
+
+![Today, dark theme](docs/today-dark.png)
 
 ## Install
 

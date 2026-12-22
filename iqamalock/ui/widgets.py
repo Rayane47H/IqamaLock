@@ -1,61 +1,14 @@
-"""Small controls and the app's style."""
+"""Small controls."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractButton, QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
 
-INK, SOFT, LINE = "#12282c", "#55696d", "#d9e4e3"
-TEAL, DEEP, CORAL, PALE = "#0f7c86", "#0b4f59", "#c9402d", "#eef5f4"
-
-STYLE = f"""
-QWidget {{ color: {INK}; font-size: 15px; font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", "Segoe UI"; }}
-#root, #page, QStackedWidget, QScrollArea, #body {{ background: #ffffff; border: 0; }}
-#side {{ background: {DEEP}; }}
-#side QLabel {{ color: #ffffff; font-size: 19px; font-weight: 600; }}
-#side QPushButton {{ color: #d5eceb; background: transparent; border: 0; border-radius: 8px;
-    padding: 11px 14px; text-align: left; font-size: 15px; }}
-#side QPushButton:hover {{ background: rgba(255,255,255,0.09); }}
-#side QPushButton:checked {{ background: #ffffff; color: {DEEP}; font-weight: 600; }}
-#side QPushButton:focus {{ border: 2px solid #8fd3cf; padding: 9px 12px; }}
-#h1 {{ font-size: 27px; font-weight: 600; }}
-#h2 {{ font-size: 18px; font-weight: 600; }}
-#soft {{ color: {SOFT}; font-size: 14px; }}
-#rowname {{ font-size: 17px; font-weight: 600; }}
-#time {{ font-size: 19px; font-weight: 600; }}
-#row {{ border: 0; border-bottom: 1px solid {LINE}; }}
-#row[next="true"] {{ background: {PALE}; }}
-#notice {{ background: #fbe9e5; border-radius: 10px; }}
-#notice QLabel {{ color: #6d2015; }}
-#panel {{ background: {PALE}; border-radius: 12px; }}
-#button, #plain, #danger {{ border-radius: 9px; padding: 9px 18px; font-weight: 600; border: 2px solid transparent; }}
-#button {{ background: {TEAL}; color: #ffffff; }}
-#button:hover {{ background: {DEEP}; }}
-#danger {{ background: {CORAL}; color: #ffffff; }}
-#plain {{ background: #ffffff; border-color: #a9c4c3; color: {DEEP}; }}
-#plain:hover {{ background: {PALE}; }}
-#plain:checked {{ background: {TEAL}; border-color: {TEAL}; color: #ffffff; }}
-#button:focus, #danger:focus, #plain:focus {{ border-color: {INK}; }}
-#button:disabled, #plain:disabled {{ background: #e3eae9; color: #7b8c8e; border-color: #e3eae9; }}
-QLineEdit, QComboBox {{ background: #ffffff; border: 1px solid #a9c4c3; border-radius: 9px; padding: 9px 12px;
-    selection-background-color: {TEAL}; }}
-QLineEdit:focus, QComboBox:focus {{ border: 2px solid {TEAL}; padding: 8px 11px; }}
-QComboBox:disabled, QLineEdit:disabled {{ background: #f1f4f4; color: #7b8c8e; }}
-QComboBox::drop-down {{ border: 0; width: 28px; }}
-QComboBox QAbstractItemView, QListWidget {{ background: #ffffff; border: 1px solid {LINE}; border-radius: 9px; padding: 4px;
-    outline: 0; selection-background-color: {PALE}; selection-color: {INK}; }}
-QListWidget::item:hover, QListWidget::item:selected {{ background: {PALE}; color: {INK}; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
-QScrollBar::handle:vertical {{ background: #b9cfce; border-radius: 5px; min-height: 30px; }}
-QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; background: none; }}
-QMenu {{ background: #ffffff; border: 1px solid {LINE}; padding: 5px; }}
-QMenu::item {{ padding: 7px 22px; }}
-QMenu::item:selected {{ background: {PALE}; color: {INK}; }}
-QMenu::item:disabled {{ color: #7b8c8e; }}
-"""
-
+from . import motion
+from .theme import colour, is_dark
 
 def text(value: str = "", name: str = "", wrap: bool = True) -> QLabel:
     w = QLabel(value)
@@ -84,7 +37,7 @@ class Combo(QComboBox):
         super().paintEvent(event)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor(SOFT), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setPen(QPen(QColor(colour("soft")), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         x = 18 if self.layoutDirection() == Qt.RightToLeft else self.width() - 18
         y = self.height() / 2
         p.drawPolyline([QPointF(x - 5, y - 2.5), QPointF(x, y + 2.5), QPointF(x + 5, y - 2.5)])
@@ -108,6 +61,9 @@ class Switch(QAbstractButton):
 
     def _slide(self, on):
         self._anim.stop()
+        if not motion.on():
+            self._set(float(on))
+            return
         self._anim.setEndValue(float(on))
         self._anim.start()
 
@@ -131,10 +87,11 @@ class Switch(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(2, 2, self.width() - 4, self.height() - 4)
-        col = QColor(TEAL if self.isChecked() else "#8fa3a4")
+        a, b, f = QColor(colour("off")), QColor(colour("teal")), self._at
+        col = QColor(*(round(x + (y - x) * f) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3])))
         if not self.isEnabled():
             col.setAlphaF(.5)
-        p.setPen(QPen(QColor(INK), 2) if self.hasFocus() else Qt.NoPen)
+        p.setPen(QPen(QColor(colour("ink")), 2) if self.hasFocus() else Qt.NoPen)
         p.setBrush(col)
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
         d = r.height() - 6
@@ -142,6 +99,62 @@ class Switch(QAbstractButton):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#ffffff"))
         p.drawEllipse(QRectF(r.left() + 3 + at * (r.width() - d - 6), r.top() + 3, d, d))
+
+
+class ThemeButton(QAbstractButton):
+    """A sun that turns into a moon, with the name of the other theme."""
+
+    def __init__(self, words: str):
+        super().__init__()
+        self.setText(words)
+        self.setAccessibleName(words)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setMinimumHeight(46)
+        self.f = 0.0
+        motion.animate(self, 700, self._turn)
+
+    def _turn(self, f):
+        self.f = f
+        self.update()
+
+    def icon_centre(self) -> QPointF:
+        x = 27
+        return QPointF(self.width() - x if self.layoutDirection() == Qt.RightToLeft else x, self.height() / 2)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        p.setPen(QPen(QColor("#8fd3cf"), 2) if self.hasFocus() else Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 34 if self.underMouse() else 18))
+        p.drawRoundedRect(r, 9, 9)
+        at = self.icon_centre()
+        moon = self.f if is_dark() else 1 - self.f      # 0 is the sun, 1 the moon
+        p.save()
+        p.translate(at)
+        p.rotate(90 * (1 - moon) - 25 * moon)
+        p.setPen(QPen(QColor(255, 226, 160, round(255 * (1 - moon))), 2, Qt.SolidLine, Qt.RoundCap))
+        for _i in range(8):
+            p.drawLine(QPointF(0, 8.5 - 3 * moon), QPointF(0, 11 - 3 * moon))
+            p.rotate(45)
+        body, cut = QPainterPath(), QPainterPath()
+        d = 5.6 + 2.6 * moon
+        body.addEllipse(QPointF(0, 0), d, d)
+        cut.addEllipse(QPointF(16 - 12 * moon, 0), d * .9, d * .9)
+        p.setPen(Qt.NoPen)
+        p.fillPath(body.subtracted(cut), QColor("#ffe2a0"))
+        p.restore()
+        p.setPen(QColor("#e3f3f2"))
+        rtl = self.layoutDirection() == Qt.RightToLeft
+        words = r.adjusted(8, 0, -50, 0) if rtl else r.adjusted(50, 0, -8, 0)
+        p.drawText(words, (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter | Qt.AlignAbsolute, self.text())
+
+    def enterEvent(self, _):
+        self.update()
+
+    def leaveEvent(self, _):
+        self.update()
 
 
 class Stepper(QWidget):
@@ -172,11 +185,7 @@ class Stepper(QWidget):
         b.setFixedSize(32, 32)
         b.setCursor(Qt.PointingHandCursor)
         b.setAutoRepeat(True)
-        b.setStyleSheet(
-            f"QPushButton{{background:{PALE};border:2px solid transparent;border-radius:8px;"
-            f"font-size:18px;font-weight:600;color:{DEEP};}}"
-            f"QPushButton:hover{{background:#d8e9e7;}}QPushButton:focus{{border-color:{TEAL};}}"
-            "QPushButton:disabled{color:#a9b8b9;}")
+        b.setObjectName("step")
         b.clicked.connect(lambda: self._move(direction))
         return b
 

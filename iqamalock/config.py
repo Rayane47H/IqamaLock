@@ -15,6 +15,8 @@ from .prayer import METHODS, PRAYERS
 
 DEFAULTS = {
     "language": "",
+    "theme": "auto",            # "auto", "light" or "dark"
+    "animations": True,
     "location": None,           # {"name", "country", "lat", "lon"}
     "method": "mwl",
     "prayers": {p: {"enabled": True, "delay": 10, "duration": 15, "correction": 0}
@@ -80,6 +82,8 @@ def _clean(raw) -> dict:
                                     "country": str(value.get("country", ""))}
             elif key == "method":
                 out[key] = value if value in METHODS else default
+            elif key == "theme":
+                out[key] = value if value in ("auto", "light", "dark") else default
             elif key == "strict_until":
                 if value:
                     if datetime.fromisoformat(value).tzinfo:
@@ -135,7 +139,7 @@ class Config:
 
     # -- changes made by the person: refused during strict mode ------------
 
-    FREE_KEYS = {"language"}    # cannot weaken a lock, so always allowed
+    FREE_KEYS = {"language", "theme", "animations"}    # cannot weaken a lock
 
     def set(self, key: str, value) -> None:
         if key not in self.FREE_KEYS:

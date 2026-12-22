@@ -55,6 +55,15 @@ class Engine:
                             start + timedelta(minutes=minutes)))
         return out
 
+    def day_marks(self, day) -> dict | None:
+        """Prayer times and sunrise as local hours, for drawing the sky."""
+        loc = self.config["location"]
+        if not loc:
+            return None
+        times = prayer_times(day, loc["lat"], loc["lon"], self.config["method"])
+        local = {k: t.astimezone() for k, t in times.items()}
+        return {k: t.hour + t.minute / 60 for k, t in local.items()}
+
     def upcoming(self, now: datetime) -> list[Lock]:
         """Enabled locks that are not over yet, soonest first."""
         today = now.astimezone().date()

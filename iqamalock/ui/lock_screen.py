@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
+import time
+
+from PySide6.QtCore import QEasingCurve, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .. import system
 from ..i18n import ARABIC_NAMES, VERSES, Translator, matches
-from .scene import lock_picture
+from . import motion
+from .scene import LockScene
 
 
 class TypedLine(QLineEdit):
@@ -32,7 +35,7 @@ class LockWindow(QWidget):
     leave = Signal()
 
     def __init__(self, screen, prayer: str, name_key: str, opens_at: str, tr: Translator,
-                 emergency: bool, main: bool):
+                 emergency: bool, total: int, main: bool):
         super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.closing = False
         self.tr_ = tr
@@ -41,7 +44,11 @@ class LockWindow(QWidget):
         self.setGeometry(screen.geometry())
         self.setWindowTitle(tr("time_to_pray"))
         self.setCursor(Qt.ArrowCursor)
-        self._pix = None
+        self._scene = None
+        self._total, self._ends = max(1, total), time.monotonic() + total
+        self._born = time.monotonic()
+        self._frames = QTimer(self, interval=33)
+        self._frames.timeout.connect(self.update)
         h = screen.geometry().height()
         self.u = u = h / 100
 
@@ -147,23 +154,56 @@ class LockWindow(QWidget):
 
     def set_remaining(self, seconds: int) -> None:
         self.count.setText(f"{seconds // 60}:{seconds % 60:02d}")
+        ends = time.monotonic() + seconds
+        if abs(ends - self._ends) > 1.2:        # otherwise let it run on smoothly
+            self._ends = ends
+        if not motion.on():
+            self.update()
 
     def resizeEvent(self, _):
         ratio = self.devicePixelRatioF()
-        self._pix, arch = lock_picture(round(self.width() * ratio), round(self.height() * ratio), self.prayer)
-        self._pix.setDevicePixelRatio(ratio)
-        arch = QRectF(arch.x() / ratio, arch.y() / ratio, arch.width() / ratio, arch.height() / ratio)
-        w = arch.width() * .72
-        top = arch.top() + self.height() * .235
-        self.column.setGeometry(round(arch.center().x() - w / 2), round(top), round(w),
-                                round(arch.bottom() - top - self.height() * .06))
+        self._scene = LockScene(round(self.width() * ratio), round(self.height() * ratio), self.prayer)
+        arch = self._scene.opening
+        left, top = arch.left() / ratio, arch.top() / ratio
+        wide, low = arch.width() / ratio, arch.bottom() / ratio
+        w = wide * .72
+        top += self.height() * .235
+        self.column.setGeometry(round(left + (wide - w) / 2), round(top), round(w),
+                                round(low - top - self.height() * .06))
         self.emergency.adjustSize()
         self.emergency.move((self.width() - self.emergency.width()) // 2,
-                            round((arch.bottom() + self.height() - self.emergency.height()) / 2))
+                            round((low + self.height() - self.emergency.height()) / 2))
 
     def paintEvent(self, _):
-        if self._pix:
-            QPainter(self).drawPixmap(0, 0, self._pix)
+        if not self._scene:
+            return
+        began = time.monotonic()
+        moving = motion.on()
+        p = QPainter(self)
+        ratio = self.devicePixelRatioF()
+        p.scale(1 / ratio, 1 / ratio)
+        left = max(0.0, self._ends - began)
+        self._scene.paint(p, began - self._born + 2 if moving else 2, 1 - left / self._total)
+        p.end()
+        # Slow PCs and very large screens get fewer frames instead of a busy processor.
+        cost = (time.monotonic() - began) * 1000
+        wanted = max(33, min(200, round(cost * 2)))
+        if abs(wanted - self._frames.interval()) > 12:
+            self._frames.setInterval(wanted)
+
+    def showEvent(self, _):
+        if motion.on():
+            self._frames.start()
+            self.setWindowOpacity(.0)
+            motion.animate(self, 650, self.setWindowOpacity)
+
+    def fade_away(self) -> None:
+        self.closing = True
+
+        def gone():
+            self.close()
+            self.deleteLater()
+        motion.animate(self, 550, lambda f: self.setWindowOpacity(1 - f), gone, QEasingCurve.InOutQuad)
 
     def keyPressEvent(self, event):
         event.accept()
@@ -211,7 +251,9 @@ class LockScreen(QObject):
         self._args = None
         self.timer.stop()
         self.keys.stop()
-        self._clear()
+        for w in self.windows:
+            w.fade_away()
+        self.windows = []
 
     def set_remaining(self, seconds: int) -> None:
         for w in self.windows:

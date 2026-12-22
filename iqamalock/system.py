@@ -124,6 +124,25 @@ def windows_is_locked() -> bool:
     return bool(ok) and name.value.lower() != "default"
 
 
+def dark_title_bar(hwnd: int, on: bool) -> None:
+    if WINDOWS:
+        value = ctypes.c_int(on)
+        try:
+            ctypes.WinDLL("dwmapi").DwmSetWindowAttribute(
+                wintypes.HWND(hwnd), 20, ctypes.byref(value), ctypes.sizeof(value))
+        except OSError:
+            pass
+
+
+def animations_wanted() -> bool:
+    """False when "Animation effects" is off in the Windows settings."""
+    if not WINDOWS:
+        return True
+    on = wintypes.BOOL(True)
+    user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)
+    return bool(on.value)
+
+
 # -- starting the app -------------------------------------------------------
 
 def command(*args: str) -> list[str]:

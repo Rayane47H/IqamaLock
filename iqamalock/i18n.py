@@ -18,6 +18,9 @@ VERSES = {
 
 TEXT = {
     "en": {
+        "theme": "Theme", "theme_auto": "Same as Windows", "theme_light": "Light", "theme_dark": "Dark",
+        "to_dark": "Dark theme", "to_light": "Light theme",
+        "animations": "Animations", "animations_hint": "The moving sky, stars and page effects.",
         "fajr": "Fajr", "dhuhr": "Dhuhr", "asr": "Asr", "maghrib": "Maghrib", "isha": "Isha",
         "jumuah": "Jumu'ah",
         "nav_today": "Today", "nav_prayers": "Prayers", "nav_location": "Location",
@@ -68,6 +71,9 @@ TEXT = {
         "quran": "Quran {ref}",
     },
     "ar": {
+        "theme": "المظهر", "theme_auto": "مثل ويندوز", "theme_light": "فاتح", "theme_dark": "داكن",
+        "to_dark": "المظهر الداكن", "to_light": "المظهر الفاتح",
+        "animations": "الحركة", "animations_hint": "السماء المتحركة والنجوم وتأثيرات الصفحات.",
         "fajr": "الفجر", "dhuhr": "الظهر", "asr": "العصر", "maghrib": "المغرب", "isha": "العشاء",
         "jumuah": "الجمعة",
         "nav_today": "اليوم", "nav_prayers": "الصلوات", "nav_location": "الموقع",
@@ -114,6 +120,9 @@ TEXT = {
         "quran": "القرآن الكريم {ref}",
     },
     "fr": {
+        "theme": "Thème", "theme_auto": "Comme Windows", "theme_light": "Clair", "theme_dark": "Sombre",
+        "to_dark": "Thème sombre", "to_light": "Thème clair",
+        "animations": "Animations", "animations_hint": "Le ciel animé, les étoiles et les effets des pages.",
         "fajr": "Fajr", "dhuhr": "Dhuhr", "asr": "Asr", "maghrib": "Maghrib", "isha": "Isha",
         "jumuah": "Joumoua",
         "nav_today": "Aujourd'hui", "nav_prayers": "Prières", "nav_location": "Lieu",
