@@ -2,7 +2,11 @@ name: Build
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["android/**"]
   pull_request:
+    paths-ignore: ["android/**"]
 
 permissions:
   contents: write     # needed to attach the program to a release
@@ -22,9 +26,13 @@ jobs:
         with:
           name: IqamaLock
           path: dist/IqamaLock.exe
-      - name: Publish a release
+      # Make a release on GitHub with a new tag such as v0.2.0, and the program is attached to it.
+      - name: Attach the program to the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/IqamaLock.exe --title "IqamaLock $GITHUB_REF_NAME" --generate-notes --prerelease
+        run: |
+          sleep 10
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --title "IqamaLock $GITHUB_REF_NAME" --generate-notes --prerelease
+          gh release upload "$GITHUB_REF_NAME" dist/IqamaLock.exe --clobber

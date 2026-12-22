@@ -55,7 +55,7 @@ python -m pytest             # test
 pyinstaller IqamaLock.spec   # build dist/IqamaLock.exe
 ```
 
-GitHub builds and tests the program on every push. To publish a version, change `__version__` in `iqamalock/__init__.py`, then push a tag such as `v0.1.0`. The release is made for you, with the program attached.
+GitHub builds and tests the program on every push. To publish a version, change `__version__` in `iqamalock/__init__.py`, then make a release on GitHub with a new tag such as `v0.3.0`. The program is built and attached to it by itself.
 
 | File | What it does |
 |---|---|

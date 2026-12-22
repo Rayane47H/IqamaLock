@@ -1,0 +1,192 @@
+package io.github.rayane47h.iqamalock
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.ActionMode
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** The full-screen prayer lock. */
+@SuppressLint("ViewConstructor")
+class LockView(
+    private val ui: Ui, private val session: Session, title: String,
+    private val leave: () -> Unit, phone: () -> Unit,
+) : FrameLayout(ui.context) {
+    private val t = ui.t
+    private val white = 0xffffff
+    private val picture = Picture()
+    private val column = ui.column()
+    private val count = centred("", 62, true)
+    private val names = ui.column()
+    private val verse = ui.column(8)
+    private val form = ui.column(12)
+    private val foot = ui.row(12)
+    private val line: EditText
+
+    private inner class Picture : LiveView(ui.context, ui.moves) {
+        private var scene: LockScene? = null
+
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+            if (w == 0 || h == 0) return
+            val s = LockScene(w, h, session.prayer, ui.dp)
+            scene = s
+            this@LockView.post { place(s) }
+        }
+
+        override fun frame(c: Canvas) {
+            val left = (session.ends - SystemClock.elapsedRealtime()).coerceAtLeast(0)
+            scene?.draw(c, clock + 2, 1 - left.toFloat() / session.total)
+        }
+    }
+
+    private fun centred(value: String, size: Number, heavy: Boolean = false) = ui.text(value, size, heavy, white).apply {
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
+        gravity = Gravity.CENTER
+    }
+
+    init {
+        layoutDirection = if (t.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        isFocusableInTouchMode = true
+        isClickable = true
+        fillWith(picture)
+
+        names.addView(centred(Texts.ARABIC_NAMES.getValue(title), 44).apply {
+            typeface = ui.naskh
+            includeFontPadding = true
+        })
+        if (!t.rtl) names.addView(centred(t[title], 20, true))
+        column.addView(names)
+        column.addView(count)
+        column.addView(centred(t("opens_at", "time" to ui.clock(session.closes)), 16))
+        column.addView(View(ui.context), LinearLayout.LayoutParams(1, ui.px(22)))
+
+        val (arabic, ref) = Texts.VERSES.getValue(session.prayer)
+        verse.addView(centred(arabic, 23).apply { typeface = ui.naskh; includeFontPadding = true })
+        val meaning = t["m_" + session.prayer]
+        if (meaning.isNotEmpty()) verse.addView(centred(meaning, 15))
+        verse.addView(centred(t("quran", "ref" to "\u2066$ref\u2069"), 13).apply { alpha = .85f })
+        column.addView(verse)
+
+        line = EditText(ui.context).apply {
+            typeface = ui.regular
+            textSize = 17f
+            setTextColor(tint(0x12282c))
+            background = ui.rounded(white, 12)
+            gravity = Gravity.CENTER
+            setPadding(ui.px(12), ui.px(12), ui.px(12), ui.px(12))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            isLongClickable = false
+            val nothing = object : ActionMode.Callback {        // it has to be typed: no paste
+                override fun onCreateActionMode(m: ActionMode, menu: Menu) = false
+                override fun onPrepareActionMode(m: ActionMode, menu: Menu) = false
+                override fun onActionItemClicked(m: ActionMode, item: MenuItem) = false
+                override fun onDestroyActionMode(m: ActionMode) = Unit
+            }
+            customSelectionActionModeCallback = nothing
+            customInsertionActionModeCallback = nothing
+        }
+        val open = ui.button(t["em_open"], Ui.Kind.DANGER) { if (right()) leave() }.apply { isEnabled = false; alpha = .5f }
+        line.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable) {
+                open.isEnabled = right()
+                open.alpha = if (open.isEnabled) 1f else .5f
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+        })
+        form.addView(centred(t["em_title"], 20, true))
+        form.addView(centred(t["em_text"], 15))
+        form.addView(centred(t["em_sentence"], 17, true))
+        form.addView(line)
+        form.addView(ui.row(10).apply {
+            gravity = Gravity.CENTER
+            addView(open)
+            addView(glass(t["em_back"]) { show(false) })
+        })
+        form.visibility = View.GONE
+        column.addView(form)
+        addView(column, LayoutParams(MATCH, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
+
+        foot.gravity = Gravity.CENTER
+        foot.addView(glass(t["call"]) { phone() })
+        if (ui.store.emergencyExit) foot.addView(glass(t["emergency"]) { show(true) })
+        addView(foot, LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        if (ui.moves) {
+            alpha = 0f
+            animate().alpha(1f).setDuration(600).start()
+        }
+        tick()
+    }
+
+    private fun right() = Texts.matches(line.text.toString(), t["em_sentence"])
+
+    private fun glass(value: String, action: () -> Unit): TextView = ui.text(value, 16, false, white).apply {
+        gravity = Gravity.CENTER
+        minHeight = ui.px(48)
+        setPadding(ui.px(20), ui.px(10), ui.px(20), ui.px(10))
+        background = ui.touch(ui.rounded(0, 12).apply { setColor(tint(white, .16f)) }, white)
+        ui.asButton(this)
+        setOnClickListener { action() }
+    }
+
+    private fun place(s: LockScene) {
+        val w = (s.opening.width() * .84f).toInt()
+        (column.layoutParams as LayoutParams).run {
+            width = w
+            topMargin = (s.opening.top + height0() * .17f).toInt()
+        }
+        (foot.layoutParams as LayoutParams).bottomMargin =
+            ((height - s.opening.bottom - ui.px(48)) / 2).toInt().coerceAtLeast(ui.px(8))
+        column.requestLayout()
+        foot.requestLayout()
+    }
+
+    private fun height0() = height.toFloat()
+
+    private fun show(on: Boolean) {
+        line.setText("")
+        form.visibility = if (on) View.VISIBLE else View.GONE
+        for (v in listOf(names, verse, foot)) v.visibility = if (on) View.GONE else View.VISIBLE
+        count.textSize = if (on) 40f else 62f
+        val keys = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        if (on) {
+            line.requestFocus()
+            line.postDelayed({ keys.showSoftInput(line, 0) }, 150)
+        } else {
+            keys.hideSoftInputFromWindow(windowToken, 0)
+            requestFocus()
+        }
+    }
+
+    fun tick() {
+        val left = ((session.ends - SystemClock.elapsedRealtime()) + 999).coerceAtLeast(0) / 1000
+        val value = "\u2066%d:%02d\u2069".format(java.util.Locale.ENGLISH, left / 60, left % 60)
+        if (count.text.toString() != value) {
+            count.text = value
+            if (!ui.moves) picture.invalidate()
+        }
+    }
+
+    /** The back key only closes the emergency form. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP && form.visibility == View.VISIBLE) show(false)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+}
