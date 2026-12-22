@@ -2,6 +2,8 @@
 
 Covers the phone at prayer time and opens it again when the time is over. Android 8 or later.
 
+<img src="../docs/phone-today.png" width="260" alt="Today"> <img src="../docs/phone-lock.png" width="260" alt="The lock">
+
 - The same prayer times, cities and strict mode as the Windows program, worked out on the phone. The app has no internet permission.
 - **Phone calls always work.** Incoming calls show on top of the lock, the lock steps aside while you talk, and the Phone button opens the dialler.
 - English, Arabic and French. Light and dark themes.
