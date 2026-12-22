@@ -115,7 +115,7 @@ class LockService : Service() {
             // Something else took the front: the notification shade, or the
             // phone's Settings, which hide the lock. Go back over it.
             lost = if (it.hasWindowFocus()) 0 else lost + 1
-            if (lost % 5 == 3) cover()
+            if (lost % 4 == 2) cover()
         }
         handler.postDelayed(::tick, 250)
     }

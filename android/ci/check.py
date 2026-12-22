@@ -1,6 +1,6 @@
 """Runs the app on an emulator: opens every page, waits for a real lock, tries to get past it.
 
-    python3 android/ci/check.py <debug apk> <folder for pictures>
+    python3 android/ci/check.py <debug apk> <folder for pictures> <final apk>
 """
 
 import datetime
@@ -278,6 +278,32 @@ tab(3)
 picture("40-strict")
 tab(4)
 picture("41-strict-settings")
+
+print("== the final version, set up by hand")
+adb("uninstall", APP)
+print(adb("install", sys.argv[3]))
+start()
+sh("input tap %d %d" % (W / 2, H * .24))
+time.sleep(1)
+sh("input text cassino")
+time.sleep(6)
+sh("input tap %d %d" % (W / 3, H * .295))
+time.sleep(5)
+picture("50-final-today")
+sh(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")
+start()
+tab(4)
+sh("uiautomator dump /sdcard/ui.xml")
+m = re.search(r'text="Try it"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh("cat /sdcard/ui.xml"))
+expect("final version: settings open", bool(m))
+if m:
+    x1, y1, x2, y2 = map(int, m.groups())
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    time.sleep(5)
+    expect("final version: locks", covered())
+    picture("51-final-lock")
+    time.sleep(20)
+    expect("final version: opens again", not covered())
 
 log = sh("logcat -d -b crash")
 (out / "crash.txt").write_text(log)
