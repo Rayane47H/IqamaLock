@@ -43,7 +43,7 @@ class Engine:
         if not loc:
             return []
         fix = {p: c["prayers"][p]["correction"] for p in PRAYERS}
-        times = prayer_times(day, loc["lat"], loc["lon"], c["method"], c["hanafi"], fix)
+        times = prayer_times(day, loc["lat"], loc["lon"], c["method"], fix)
         out = []
         for p in PRAYERS:
             s = c["prayers"][p]

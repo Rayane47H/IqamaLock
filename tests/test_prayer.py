@@ -24,7 +24,6 @@ def test_published_times_cassino():
     for name, hhmm in {"fajr": "05:38", "sunrise": "07:18", "dhuhr": "11:56",
                        "asr": "14:17", "maghrib": "16:34", "isha": "18:09"}.items():
         assert close(t[name], hhmm), (name, local(t[name]))
-    assert close(prayer_times(date(2026, 12, 7), *CASSINO, hanafi=True)["asr"], "14:54")
 
 
 @pytest.mark.parametrize("method", METHODS)

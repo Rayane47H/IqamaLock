@@ -17,7 +17,6 @@ DEFAULTS = {
     "language": "",
     "location": None,           # {"name", "country", "lat", "lon"}
     "method": "mwl",
-    "hanafi": False,
     "prayers": {p: {"enabled": True, "delay": 10, "duration": 15, "correction": 0}
                 for p in PRAYERS},
     "friday_duration": 45,      # length of the Friday dhuhr lock

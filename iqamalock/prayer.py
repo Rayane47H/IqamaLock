@@ -40,7 +40,7 @@ METHODS: dict[str, Method] = {
     "southeast_asia": Method("Singapore, Malaysia, Indonesia", 20, 18),
     "russia": Method("Spiritual Administration of Muslims of Russia", 16, 15),
     "tehran": Method("Institute of Geophysics, Tehran", 17.7, 14, maghrib=4.5),
-    "jafari": Method("Jafari (Leva Institute, Qum)", 16, 14, maghrib=4),
+    "qum": Method("Leva Institute, Qum", 16, 14, maghrib=4),
 }
 
 _BY_COUNTRY = {
@@ -94,7 +94,7 @@ def _is_ramadan(day: date) -> bool:
 
 
 def prayer_times(day: date, lat: float, lon: float, method: str = "mwl",
-                 hanafi: bool = False, corrections: dict | None = None) -> dict[str, datetime]:
+                 corrections: dict | None = None) -> dict[str, datetime]:
     """UTC times of the five prayers and sunrise for the local calendar `day`."""
     m = METHODS[method]
     # Past the polar circle some days have no sunrise, sunset or shadow, so use
@@ -121,7 +121,7 @@ def prayer_times(day: date, lat: float, lon: float, method: str = "mwl",
         return t
 
     def asr_altitude(t: float) -> float:
-        shadow = (2 if hanafi else 1) + _tan(abs(lat - _sun(jd0 + t / 24)[0]))
+        shadow = 1 + _tan(abs(lat - _sun(jd0 + t / 24)[0]))
         return math.degrees(math.atan(1 / shadow))
 
     dhuhr = noon(12)

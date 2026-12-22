@@ -7,7 +7,7 @@ Locks your Windows PC at prayer time, so you get up and pray. Free and open sour
 ![The lock screen](docs/lock.png)
 
 - **Locks at each prayer.** You choose how many minutes after the adhan it starts and how long it stays. Friday can be longer.
-- **Times follow the sun.** Pick your city once. Prayer times are worked out on your PC every day, with no internet, using 17 calculation methods and both Asr rules.
+- **Times follow the sun.** Pick your city once. Prayer times are worked out on your PC every day, with no internet, using 17 calculation methods.
 - **Strict mode.** For 1 to 30 days you can't switch a lock off, change the times or quit the app.
 - **Emergency exit.** You can leave a lock by typing a sentence. You can turn this off.
 - **Your work stays open.** Nothing is closed. You get a warning a few minutes before.
