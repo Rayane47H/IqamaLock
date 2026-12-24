@@ -15,7 +15,7 @@ IqamaLock is not signed yet. We plan to apply to the [SignPath Foundation](https
 
 ## Privacy
 
-This program does not send any information to other computers. Settings and history stay on your PC, in `%APPDATA%\IqamaLock`.
+This program does not send any information to other computers. If you press "Use my location", it asks Windows for your location to find the nearest city; Windows may use Microsoft's location service for that. Settings and history stay on your PC, in `%APPDATA%\IqamaLock`.
 
 ## What it changes on your PC
 

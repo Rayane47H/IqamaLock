@@ -39,6 +39,9 @@ class LockView(
     private val arabic: TextView
     private val meaning: TextView
     private val name: TextView
+    private val second: TextView
+    private val opens: TextView
+    private val gap = View(ui.context)
     private val call: TextView
     private var big = 62f
 
@@ -78,16 +81,22 @@ class LockView(
             includeFontPadding = true
         }
         names.addView(name)
-        if (!t.rtl) names.addView(centred(t[title], 20, true))
+        second = centred(t[title], 20, true)
+        if (t.rtl) second.visibility = View.GONE
+        names.addView(second)
         column.addView(names)
         column.addView(count)
-        column.addView(centred(t("opens_at", "time" to ui.clock(session.closes)), 16))
-        column.addView(View(ui.context), LinearLayout.LayoutParams(1, ui.px(22)))
+        opens = centred(t("opens_at", "time" to ui.clock(session.closes)), 16)
+        column.addView(opens)
+        column.addView(gap, LinearLayout.LayoutParams(1, ui.px(22)))
 
         val (ayah, ref) = Texts.VERSES.getValue(session.prayer)
         // The number of the ayah stands in its own sign at the end.
         val number = ref.substringAfter(':').map { '\u0660' + (it - '0') }.joinToString("")
-        arabic = centred("$ayah\u00a0\u06dd$number", 27).apply {
+        // Older Android versions can't put it inside; they get the ayah alone, the number is in the line below.
+        val pen = android.graphics.Paint().apply { typeface = ui.quran; textSize = 100f }
+        val joins = pen.measureText("\u06dd$number") < pen.measureText("\u06dd") + pen.measureText(number) * .5f
+        arabic = centred(if (joins) "$ayah\u00a0\u06dd$number" else ayah, 27).apply {
             typeface = ui.quran
             includeFontPadding = true
             setLineSpacing(0f, 1f)
@@ -192,14 +201,17 @@ class LockView(
             meaning.letters(15 * k.coerceAtLeast(.8f))
             name.letters(44 * side)
             big = 62 * side
+            opens.letters(16 * side.coerceAtLeast(.75f))
+            gap.layoutParams.height = ui.px(22 * side * side)
             if (form.visibility != View.VISIBLE) count.letters(big)
             column.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
             return column.measuredHeight <= room
         }
-        val steps = listOf(1f, .94f, .88f, .82f, .76f, .7f, .64f)
+        val steps = listOf(1.1f, 1f, .94f, .88f, .82f, .76f, .7f, .64f)
         if (steps.any { fits(it, (it + .06f).coerceAtMost(1f)) }) return
         meaning.visibility = View.GONE          // a very small screen: the ayah itself comes first
-        steps.any { fits(it, it * .85f) }
+        second.visibility = View.GONE
+        (steps + listOf(.58f, .52f, .46f)).any { fits(it, it * .8f) }
     }
 
     private fun height0() = height.toFloat()
