@@ -81,17 +81,24 @@ def covered():
     return "IqamaLock" in focus and "MainActivity" not in focus
 
 
+def tap_words(page, text):
+    m = re.search(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(text), page)
+    if m:
+        x1, y1, x2, y2 = map(int, m.groups())
+        sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    return bool(m)
+
+
 def tap_text(*texts):
     """Tap the first button or line that has one of these texts. Only for pages that stand still."""
-    for _ in range(3):
+    for _ in range(4):
         sh("uiautomator dump /sdcard/ui.xml")
         page = sh("cat /sdcard/ui.xml")
         for text in texts:
-            m = re.search(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(text), page)
-            if m:
-                x1, y1, x2, y2 = map(int, m.groups())
-                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+            if tap_words(page, text):
                 return True
+        if "responding" in page and tap_words(page, "Wait"):
+            time.sleep(4)
         time.sleep(1)
     print("not on the page:", texts, re.findall(r'text="([^"]+)"', page)[:30])
     return False
@@ -129,6 +136,12 @@ sh("settings put system screen_off_timeout 1800000")
 sh("settings put global stay_on_while_plugged_in 3")
 sh("svc power stayon true")
 sh("wm dismiss-keyguard")
+sh("settings put global hide_error_dialogs 1")       # "Pixel Launcher isn't responding" on a slow build machine
+time.sleep(10)
+page = sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml")
+if "responding" in page:
+    sh("input keyevent BACK")
+    time.sleep(5)
 
 print("== first start")
 start()

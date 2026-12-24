@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 from datetime import timedelta
 from math import cos, hypot, radians
 
@@ -23,16 +24,26 @@ async def _ask() -> tuple:
     return ("ok", (at.latitude, at.longitude))
 
 
-def find() -> tuple:
-    """("ok", (lat, lon)), ("denied", None) or ("none", None). Takes some seconds: not for the main thread."""
+def find(patience: float = 75) -> tuple:
+    """("ok", (lat, lon)), ("denied", None) or ("none", None). Takes some seconds: not for the main thread.
+
+    Windows may ask the person first, and never answers if they don't, so there is a limit.
+    """
     if sys.platform != "win32":
         return ("none", None)
-    try:
-        return asyncio.run(asyncio.wait_for(_ask(), 40))
-    except PermissionError:
-        return ("denied", None)
-    except Exception:       # no location service, no answer in time, a very old Windows
-        return ("none", None)
+    answer = []
+
+    def ask():
+        try:
+            answer.append(asyncio.run(_ask()))
+        except PermissionError:
+            answer.append(("denied", None))
+        except Exception:       # no location service, or a very old Windows
+            answer.append(("none", None))
+    worker = threading.Thread(target=ask, daemon=True)
+    worker.start()
+    worker.join(patience)
+    return answer[0] if answer else ("none", None)
 
 
 def distance(lat: float, lon: float, lat2: float, lon2: float) -> float:
