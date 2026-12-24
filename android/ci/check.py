@@ -127,6 +127,19 @@ def lock_now(prayer, seconds=60, **more):
 sdk = int(sh("getprop ro.build.version.sdk"))
 
 
+def diary():
+    print("diary:", sh(f"run-as {APP} cat shared_prefs/report.xml")[-2500:])
+
+
+def seen(text, seconds):
+    began = time.time()
+    while time.time() - began < seconds:
+        if text in sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"):
+            return True
+        time.sleep(1)
+    return False
+
+
 def stored():
     return sh(f"run-as {APP} cat shared_prefs/settings.xml")
 
@@ -147,14 +160,19 @@ print("== first start")
 start()
 time.sleep(2)
 picture("01-first")
-if sdk >= 31:
-    place(41.4917, 13.8314)
 expect("location button", tap_text("Use my location"))
 time.sleep(2)
 picture("01-may-i")
 expect("the phone asks for the location", tap_text("While using the app", "Allow only while using the app", "Allow"))
-time.sleep(4 if sdk >= 31 else 30)
+time.sleep(2)
+picture("01-waiting")
+if sdk >= 31:
+    place(41.4917, 13.8314)         # the phone finds its place while the app is waiting
+    expect("shows the city", seen("Found:", 25))
+else:
+    expect("says that nothing was found", seen("could not be found", 45))
 picture("01-located")
+diary()
 now = stored()
 print(now)
 if sdk >= 31:
@@ -164,8 +182,12 @@ if sdk >= 31:
     strict_end = int(time.time() * 1000) + 86_400_000
     settings(city="Ghardaia", country="DZ", lat="32.49", lon="3.67", method="algeria", language="en", auto=True, strict=strict_end)
     start()
-    time.sleep(12)
-    now = stored()
+    for _ in range(25):
+        time.sleep(1)
+        now = stored()
+        if ">Cassino<" in now:
+            break
+    diary()
     expect("follows from Ghardaia to Cassino in strict mode", ">Cassino<" in now and ">IT<" in now and ">mwl<" in now)
     print(now)
     settings(city="Ghardaia", country="DZ", lat="32.49", lon="3.67", language="en", strict=strict_end)
@@ -261,9 +283,15 @@ sh("input keyevent BACK")
 time.sleep(1)
 expect("still locked after Back", covered())
 sh("am start -a android.intent.action.VIEW -d content://contacts/people")
-time.sleep(4)
+began = time.time()
+time.sleep(1)
+while time.time() - began < 9 and not covered():
+    time.sleep(.2)
+print(f"covered {time.time() - began:.1f} s after another app was opened")
 expect("still locked when another app opens", covered())
 picture("21-other-app")
+time.sleep(4)
+expect("and stays locked over it", covered())
 sh("logcat -c")
 for name, command in (("the phone's Settings", "am start -a android.settings.SETTINGS"),
                       ("the app's info page", "am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:" + APP)):
@@ -394,6 +422,7 @@ for ringer in ("SILENT", "NORMAL"):
     time.sleep(3)
     expect(f"the call is over ({ringer})", line() == 0 and covered())
 
+diary()
 expect("112 can be dialled", dial("112", "24-urgent"))
 time.sleep(3)
 picture("24-urgent-dialler")
@@ -498,10 +527,13 @@ start()
 expect("final version: location button", tap_text("Use my location"))
 time.sleep(2)
 expect("final version: asks", tap_text("While using the app", "Allow only while using the app", "Allow"))
-time.sleep(5 if sdk >= 31 else 23)
-picture("49-final-located")
+time.sleep(2)
 if sdk >= 31:
-    expect("final version: found by location", "Cassino" in sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"))
+    place(45.4643, 9.1895)
+    expect("final version: found by location", seen("Milan", 25))
+else:
+    expect("final version: says that nothing was found", seen("could not be found", 45))
+picture("49-final-located")
 tap_text("Search for your city")
 time.sleep(1)
 # A city with no lock near this moment, so that only the test lock can start.

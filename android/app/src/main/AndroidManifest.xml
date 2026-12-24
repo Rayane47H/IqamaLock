@@ -3,7 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- No internet permission: the app cannot send anything anywhere. -->
-    <!-- Only the rough location, only while the app is open, to find the city. -->
+    <!-- Only while the app is open, to find the city. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <!-- To call, answer and hang up from inside the lock. -->

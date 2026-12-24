@@ -103,7 +103,7 @@ class MainActivity : Activity() {
     fun locate() {
         Report.add(this, "location: asked, allowed ${Place.allowed(this)}, on ${Place.on(this)}")
         when {
-            !Place.allowed(this) -> return requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2)
+            !Place.allowed(this) -> return requestPermissions(Place.PERMISSIONS, 2)
             !Place.on(this) -> locating = "off"
             else -> {
                 locating = "wait"

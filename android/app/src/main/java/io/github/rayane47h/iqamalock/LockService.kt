@@ -148,7 +148,10 @@ class LockService : Service() {
             // Something else took the front: the notification shade, or the
             // phone's Settings, which hide the lock. Go back over it.
             lost = if (it.hasWindowFocus()) 0 else lost + 1
-            if (lost % 4 == 2) cover()
+            if (lost % 3 == 1) {
+                if (lost == 1) Report.add(this, "lost the front")
+                cover()
+            }
         }
         @Suppress("DEPRECATION")
         near(view != null && state == Phone.State.TALKING && !audio.isSpeakerphoneOn)

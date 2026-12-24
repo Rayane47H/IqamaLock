@@ -5,7 +5,7 @@ Covers the phone at prayer time and opens it again when the time is over. Androi
 <img src="../docs/phone-today.png" width="260" alt="Today"> <img src="../docs/phone-lock.png" width="260" alt="The lock">
 
 - The same prayer times, cities and strict mode as the Windows program, worked out on the phone. The app has no internet permission.
-- **Use my location** finds your city and country, and follows you when you travel and open the app. It asks only for the rough location. The phone's own location service (often Google's) finds the place.
+- **Use my location** finds your city and country, and follows you when you travel and open the app. The rough location is enough; the exact one helps the phone find it faster. The phone's own location service (often Google's) finds the place.
 - **Phone calls inside the lock.** You can call, answer and hang up while the lock stays on the screen. Emergency numbers such as 112 open the phone's own app, because Android allows nothing else.
 - English, Arabic and French. Light and dark themes.
 

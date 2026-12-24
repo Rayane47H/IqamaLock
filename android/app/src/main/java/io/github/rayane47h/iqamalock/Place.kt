@@ -18,7 +18,10 @@ import kotlin.math.cos
 /** Finds the city by the phone's location. Nothing is sent anywhere: the city list is in the app. */
 object Place {
     private const val FRESH = 30 * 60_000L
-    private const val WAIT = 20_000L
+    private const val WAIT = 30_000L
+
+    /** The exact location is optional, but with it the phone may also use GPS and what other apps just found. */
+    val PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
 
     fun allowed(context: Context) =
         context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -42,7 +45,7 @@ object Place {
     fun find(context: Context, done: (Location?) -> Unit) {
         val m = manager(context)
         val sources = sources(m)
-        val last = sources.mapNotNull {
+        val last = (sources + LocationManager.PASSIVE_PROVIDER).mapNotNull {
             try { m.getLastKnownLocation(it) } catch (_: RuntimeException) { null }
         }.minByOrNull(::age)
         Report.add(context, "location: sources ${names(context)}, last ${last?.let { "${age(it) / 60_000} min old" } ?: "none"}")
