@@ -51,6 +51,10 @@ class App(QObject):
         self.timer = QTimer(self, interval=500)
         self.timer.timeout.connect(self.tick)
         self.timer.start()
+        self.travel = QTimer(self, interval=2 * 3600 * 1000)
+        self.travel.timeout.connect(self.follow)
+        self.travel.start()
+        QTimer.singleShot(15_000, self.follow)
         self.tick()
         if not self.lock.active and (not hidden or not self.config["location"]):
             self.open()
@@ -149,6 +153,11 @@ class App(QObject):
             if self.was_strict and not self.config.strict_active():
                 self.strict_changed()
                 self.window.rebuild()
+
+    def follow(self) -> None:
+        """Travelling: a new place gets its own prayer times."""
+        if (self.config["location"] or {}).get("auto") and not self.lock.active:
+            self.window.locate(quietly=True)
 
     def _name(self, lock) -> str:
         friday = lock.adhan.astimezone().weekday() == 4

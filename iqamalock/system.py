@@ -198,3 +198,8 @@ def process_alive(pid: int) -> bool:
         return True
     except OSError:
         return False
+
+
+def open_location_settings() -> None:
+    if WINDOWS:
+        os.startfile("ms-settings:privacy-location")

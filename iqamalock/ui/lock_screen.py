@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 
 from PySide6.QtCore import QEasingCurve, QObject, Qt, QTimer, Signal
@@ -86,10 +87,16 @@ class LockWindow(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(round(u * .8))
         arabic, ref = VERSES[prayer]
-        v.addWidget(label(arabic, 4, family="Noto Naskh Arabic"))
-        if tr("m_" + prayer):
-            v.addWidget(label(tr("m_" + prayer), 2.1))
-        v.addWidget(label(tr("quran", ref=ref), 1.8, alpha=.8))
+        # The number of the ayah stands in its own sign at the end.
+        number = "".join(chr(0x660 + int(c)) for c in ref.split(":")[1])
+        self.ayah = label(f"{arabic}\u00a0\u06dd{number}", 4.6, family="Amiri Quran")
+        self.ayah.setLayoutDirection(Qt.RightToLeft)
+        v.addWidget(self.ayah)
+        self.meaning = label(tr("m_" + prayer), 2.1)
+        self.meaning.setVisible(bool(tr("m_" + prayer)))
+        v.addWidget(self.meaning, 0, Qt.AlignHCenter)
+        self.quran = label(tr("quran", ref=ref), 1.8, alpha=.8)
+        v.addWidget(self.quran, 0, Qt.AlignHCenter)
         col.addWidget(self.verse)
 
         self.form = QWidget()
@@ -166,13 +173,47 @@ class LockWindow(QWidget):
         arch = self._scene.opening
         left, top = arch.left() / ratio, arch.top() / ratio
         wide, low = arch.width() / ratio, arch.bottom() / ratio
-        w = wide * .72
+        w = wide * .8
         top += self.height() * .235
         self.column.setGeometry(round(left + (wide - w) / 2), round(top), round(w),
-                                round(low - top - self.height() * .06))
+                                round(low - top))
+        for t in (self.meaning, self.quran):
+            t.setFixedWidth(round(wide * .5))
+        self._fit(round(w), round(wide * .5), round(low - top - self.height() * .14),
+                  round(low - top - self.height() * .02))
         self.emergency.adjustSize()
         self.emergency.move((self.width() - self.emergency.width()) // 2,
                             round((low + self.height() - self.emergency.height()) / 2))
+
+    def _fit(self, wide: int, between: int, skyline: int, room: int) -> None:
+        """Make the verse smaller, step by step, until all of it can be seen.
+
+        The ayah stays above the mosques; its meaning may stand between them.
+        """
+        def size(w, value):
+            px = max(11, round(value * self.u))
+            w.setStyleSheet(re.sub(r"font-size: \d+px", f"font-size: {px}px", w.styleSheet()))
+        if self.form.isVisible():
+            return
+        def fits(k, side):
+            size(self.ayah, 4.8 * k)
+            size(self.meaning, 2.1 * max(k, .82))
+            size(self.names[0], 9 * side)
+            size(self.count, 14 * side)
+            for w in (self.ayah, self.meaning, self.names[0], self.count):
+                w.ensurePolished()
+            above = [*self.names, self.count, self.opens, self.ayah]
+            under = [self.quran] if self.meaning.isHidden() else [self.meaning, self.quran]
+
+            def tall(lines, wide):
+                return sum(w.heightForWidth(wide) if w.wordWrap() else w.sizeHint().height() for w in lines)
+            high = tall(above, wide) + 3 * self.u
+            return high <= skyline and high + tall(under, between) + self.verse.layout().spacing() * 2 <= room
+        steps = (1.1, 1, .94, .88, .82, .76, .7, .64, .58)
+        if any(fits(k, min(1, k + .1)) for k in steps):
+            return
+        self.meaning.hide()         # a very low screen: the ayah itself comes first
+        any(fits(k, k) for k in steps)
 
     def paintEvent(self, _):
         if not self._scene:

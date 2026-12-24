@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import (QDate, QEasingCurve, QElapsedTimer, QLocale, QPointF, QRectF, QSize, Qt,
@@ -11,7 +12,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, Q
                                QListWidget, QListWidgetItem, QPushButton, QScrollArea, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from .. import cities, system
+from .. import cities, place, system
 from ..config import LIMITS, MAX_STRICT_DAYS
 from ..i18n import LANGUAGES
 from ..prayer import METHODS, PRAYERS, method_for_country
@@ -359,9 +360,22 @@ class LocationPage(Page):
         super().__init__(window, t("nav_location"))
         strict = self.locked_notice()
         self.now = text("", "h2")
-        self.hint = text(t("set_city_hint"), "soft")
+        self.hint = text("", "soft")
         self.box.addWidget(self.now)
         self.box.addWidget(self.hint)
+        self.box.addSpacing(6)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.locate = button(t("loc_btn"))
+        self.locate.clicked.connect(window.locate)
+        self.allow = button(t("loc_open"), "plain")
+        self.allow.clicked.connect(system.open_location_settings)
+        row.addWidget(self.locate)
+        row.addWidget(self.allow)
+        row.addStretch()
+        self.box.addLayout(row)
+        self.box.addSpacing(16)
+        self.box.addWidget(text(t("loc_or")))
         self.search = QLineEdit(placeholderText=t("search_city"))
         self.search.setClearButtonEnabled(True)
         self.search.setEnabled(not strict)
@@ -394,7 +408,11 @@ class LocationPage(Page):
     def show_current(self):
         loc = self.cfg["location"]
         self.now.setText(self.t("current_city", city=loc["name"]) if loc else self.t("set_city"))
-        self.hint.setVisible(not loc)
+        state = self.window_.locating
+        auto = bool(loc and loc.get("auto"))
+        self.hint.setText(self.t("loc_" + (state or ("auto" if auto else "hint"))))
+        self.locate.setEnabled(state != "wait" and (auto or not self.cfg.strict_active()))
+        self.allow.setVisible(state == "denied")
         self.method.setCurrentIndex(self.method.findData(self.cfg["method"]))
 
     def find(self):
@@ -416,6 +434,7 @@ class LocationPage(Page):
 
     def pick(self, item):
         c = item.data(Qt.UserRole)
+        self.window_.locating = ""
         old = self.cfg["location"]
         self.window_.change("location", c.as_location())
         if not old or old["country"] != c.country:
@@ -555,6 +574,7 @@ class MainWindow(QWidget):
     test_wanted = Signal()
     closed_to_tray = Signal()
     theme_chosen = Signal(str)
+    found = Signal(str, object, bool)      # from the thread that asks Windows for the location
 
     PAGES = (("nav_today", TodayPage), ("nav_prayers", PrayersPage), ("nav_location", LocationPage),
              ("nav_strict", StrictPage), ("nav_settings", SettingsPage))
@@ -565,6 +585,8 @@ class MainWindow(QWidget):
         self.cfg, self.engine = cfg, engine
         self.quitting = False
         self.first_look = True
+        self.locating = ""          # "", "wait", "denied" or "none": shown on the City page
+        self.found.connect(self._found)
         self.index = 0 if cfg["location"] else 2
         self.setWindowTitle("IqamaLock")
         self.setMinimumSize(860, 600)
@@ -671,6 +693,39 @@ class MainWindow(QWidget):
         super().showEvent(event)
         system.dark_title_bar(int(self.winId()), is_dark())
         self.refresh()
+
+    # -- location --------------------------------------------------------------
+
+    def locate(self, quietly: bool = False) -> None:
+        """Find the city. Quietly: only to follow somebody who travels."""
+        if not quietly:
+            self.locating = "wait"
+            self._show_place()
+
+        def work():
+            state, at = place.find()
+            self.found.emit(state, place.nearest(*at) if at else None, quietly)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _found(self, state: str, where, quietly: bool) -> None:
+        old = self.cfg["location"]
+        if quietly and (not where or not old or not old.get("auto") or place.distance(
+                where["lat"], where["lon"], old["lat"], old["lon"]) < place.FOLLOW_KM):
+            return
+        if not quietly:
+            self.locating = "" if where else state
+        if where and self.cfg.located(where, method_for_country(where["country"])):
+            self.changed.emit("location")
+            self.first_look = True
+            if not quietly and self.index == 2:
+                self.open_page(0)
+        self._show_place()
+        self.refresh()
+
+    def _show_place(self) -> None:
+        page = self.stack.currentWidget()
+        if isinstance(page, LocationPage):
+            page.show_current()
 
     def change(self, key, value) -> None:
         self.cfg.set(key, value)

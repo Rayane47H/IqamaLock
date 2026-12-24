@@ -17,7 +17,7 @@ DEFAULTS = {
     "language": "",
     "theme": "auto",            # "auto", "light" or "dark"
     "animations": True,
-    "location": None,           # {"name", "country", "lat", "lon"}
+    "location": None,           # {"name", "country", "lat", "lon"}, and "auto" when it was found by location
     "method": "mwl",
     "prayers": {p: {"enabled": True, "delay": 10, "duration": 15, "correction": 0}
                 for p in PRAYERS},
@@ -80,6 +80,8 @@ def _clean(raw) -> dict:
                     if -90 <= lat <= 90 and -180 <= lon <= 180:
                         out[key] = {"name": str(value["name"]), "lat": lat, "lon": lon,
                                     "country": str(value.get("country", ""))}
+                        if value.get("auto") is True:
+                            out[key]["auto"] = True
             elif key == "method":
                 out[key] = value if value in METHODS else default
             elif key == "theme":
@@ -153,6 +155,17 @@ class Config:
         self._check_strict()
         self.data["prayers"][prayer][key] = bool(value) if key == "enabled" else _clamp(value, key)
         self.save()
+
+    def located(self, location: dict, method: str) -> bool:
+        """A place found by location. In strict mode only a city that already follows it may change."""
+        old = self.data["location"]
+        if self.strict_active() and not (old and old.get("auto")):
+            return False
+        if not old or old["country"] != location["country"]:
+            self.data["method"] = method
+        self.data["location"] = location
+        self.save()
+        return True
 
     def _check_strict(self) -> None:
         if self.strict_active():
