@@ -102,11 +102,11 @@ class LockView(
 
         val (ayah, ref) = Texts.VERSES.getValue(session.prayer)
         // The number of the ayah stands in its own sign at the end.
-        val number = ref.substringAfter(':').map { '\u0660' + (it - '0') }.joinToString("")
+        val sign = ref.substringAfter(':').map { '\u0660' + (it - '0') }.joinToString("")
         // Older Android versions can't put it inside; they get the ayah alone, the number is in the line below.
         val pen = android.graphics.Paint().apply { typeface = ui.quran; textSize = 100f }
-        val joins = pen.measureText("\u06dd$number") < pen.measureText("\u06dd") + pen.measureText(number) * .5f
-        arabic = centred(if (joins) "$ayah\u00a0\u06dd$number" else ayah, 27).apply {
+        val joins = pen.measureText("\u06dd$sign") < pen.measureText("\u06dd") + pen.measureText(sign) * .5f
+        arabic = centred(if (joins) "$ayah\u00a0\u06dd$sign" else ayah, 27).apply {
             typeface = ui.quran
             includeFontPadding = true
             setLineSpacing(0f, 1f)
