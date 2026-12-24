@@ -46,11 +46,30 @@ class Store(private val context: Context) {
             return City(name, prefs.getString("country", "")!!, lat, lon)
         }
         set(v) = edit {
-            putString("city", v?.name)
-            putString("country", v?.country)
-            putString("lat", v?.lat?.toString())
-            putString("lon", v?.lon?.toString())
+            put(v)
+            putBoolean("auto", false)
         }
+
+    private fun SharedPreferences.Editor.put(v: City?) {
+        putString("city", v?.name)
+        putString("country", v?.country)
+        putString("lat", v?.lat?.toString())
+        putString("lon", v?.lon?.toString())
+    }
+
+    /** The city was found by location, and follows the person. */
+    val auto get() = prefs.getBoolean("auto", false)
+
+    /** During strict mode only a city that already follows the location may change. */
+    fun located(v: City) {
+        if (strict() && !auto) return
+        val moved = city?.country != v.country
+        prefs.edit().apply {
+            put(v)
+            putBoolean("auto", true)
+            if (moved) putString("method", methodForCountry(v.country))
+        }.apply()
+    }
     var method: String
         get() = prefs.getString("method", "mwl")!!.takeIf { it in METHODS } ?: "mwl"
         set(v) = edit { putString("method", v) }

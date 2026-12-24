@@ -81,6 +81,45 @@ def covered():
     return "IqamaLock" in focus and "MainActivity" not in focus
 
 
+def tap_text(*texts):
+    """Tap the first button or line that has one of these texts. Only for pages that stand still."""
+    for _ in range(3):
+        sh("uiautomator dump /sdcard/ui.xml")
+        page = sh("cat /sdcard/ui.xml")
+        for text in texts:
+            m = re.search(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(text), page)
+            if m:
+                x1, y1, x2, y2 = map(int, m.groups())
+                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                return True
+        time.sleep(1)
+    print("not on the page:", texts, re.findall(r'text="([^"]+)"', page)[:30])
+    return False
+
+
+def place(lat, lon):
+    """Tell the phone where it is (Android 12 and later)."""
+    sh("cmd location set-location-enabled true")
+    sh("appops set 2000 android:mock_location allow")
+    for source in ("network", "fused", "gps"):
+        sh(f"cmd location providers add-test-provider {source}")
+        sh(f"cmd location providers set-test-provider-enabled {source} true")
+        print(sh(f"cmd location providers set-test-provider-location {source} --location {lat},{lon}"))
+
+
+def lock_now(prayer, seconds=60, **more):
+    """A lock that is running already, for any prayer."""
+    ends = int(float(sh("cat /proc/uptime").split()[0]) * 1000) + seconds * 1000
+    closes = int(sh("date +%s")) * 1000 + seconds * 1000
+    boot = sh("settings get global boot_count").strip()
+    off = {f"{p}__enabled": False for p in ["fajr", "dhuhr", "asr", "maghrib", "isha"]}
+    settings(**{**base, **off, **more}, session=f"test|{prayer}|{ends}|{seconds * 1000}|{closes}|{boot}")
+    start()
+
+
+sdk = int(sh("getprop ro.build.version.sdk"))
+
+
 def stored():
     return sh(f"run-as {APP} cat shared_prefs/settings.xml")
 
@@ -95,10 +134,46 @@ print("== first start")
 start()
 time.sleep(2)
 picture("01-first")
-sh("input tap %d %d" % (W / 2, H * .24))
+if sdk >= 31:
+    place(41.4917, 13.8314)
+expect("location button", tap_text("Use my location"))
+time.sleep(2)
+picture("01-may-i")
+expect("the phone asks for the location", tap_text("While using the app", "Allow only while using the app", "Allow"))
+time.sleep(4 if sdk >= 31 else 30)
+picture("01-located")
+now = stored()
+print(now)
+if sdk >= 31:
+    expect("found Cassino by location", ">Cassino<" in now and ">IT<" in now and 'name="auto" value="true"' in now)
+    # Travelling, in strict mode: the city follows.
+    strict_end = int(time.time() * 1000) + 86_400_000
+    settings(city="Cassino", country="IT", lat="41.49", lon="13.83", language="en", auto=True, strict=strict_end)
+    place(32.4909, 3.6735)
+    start()
+    time.sleep(4)
+    now = stored()
+    expect("follows to Ghardaia in strict mode", ">DZ<" in now and 'value="32.49"' not in now and ">32.49<" in now)
+    print(now)
+    settings(city="Cassino", country="IT", lat="41.49", lon="13.83", language="en", strict=strict_end)
+    start()
+    time.sleep(4)
+    expect("a city chosen by hand stays in strict mode", ">Cassino<" in stored())
+settings(language="en")
+sh("settings put secure location_mode 0")
+start()
+tap_text("Use my location")
+time.sleep(1)
+picture("01-off")
+expect("says that location is off", bool(re.search("switched off", sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"))))
+sh("settings put secure location_mode 3")
+settings(language="en")
+start()
+tap_text("Search for your city")
 time.sleep(1)
 sh("input text cassi")
 time.sleep(5)
+expect("search still works", "Cassino" in sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"))
 picture("02-search")
 sh("input keyevent BACK")
 
@@ -122,7 +197,6 @@ for look, language in (("light", "en"), ("dark", "ar"), ("dark", "fr")):
     for n in range(1, 5):
         tab(n, language == "ar")
         if n == 1:
-            sh("input tap %d %d" % (W / 2, H * .24))
             time.sleep(1)
         picture(f"10-{language}-{look}-{n}")
 
@@ -135,8 +209,8 @@ phone = datetime.datetime.fromtimestamp(int(sh("date +%s")), datetime.timezone.u
 at = (phone + datetime.timedelta(seconds=150)).replace(second=0)
 want = at - datetime.timedelta(minutes=2)
 lon = next(i / 100 for i in range(-18000, 18000) if prayer_times(phone.date(), 0, i / 100)["dhuhr"] == want)
-one = {"city": "Testville", "country": "", "lat": "0", "lon": str(lon), "language": "en", "warn": 1, "friday": 5,
-       "dhuhr__delay": 2, "dhuhr__duration": 5, **{f"{p}__enabled": p == "dhuhr" for p in
+one = {"city": "Testville", "country": "", "lat": "0", "lon": str(lon), "language": "en", "warn": 1, "friday": 12,
+       "dhuhr__delay": 2, "dhuhr__duration": 12, **{f"{p}__enabled": p == "dhuhr" for p in
                                                   ["fajr", "dhuhr", "asr", "maghrib", "isha"]}}
 settings(**one)
 start()
@@ -204,6 +278,50 @@ time.sleep(12)
 expect("locked again after the app was killed", covered())
 picture("23-killed")
 
+# The way out that a real person found: tap Phone, then leave the phone app.
+foot = H * .885 + (H * .115) / 2
+if sdk < 30:       # three buttons at the bottom
+    foot = H - 48 * density - 35 * density
+
+
+def phone_button():
+    sh(f"input tap {int(W * .34)} {int(foot)}")
+
+
+def back_within(seconds):
+    began = time.time()
+    while time.time() - began < seconds:
+        if covered():
+            print(f"covered after {time.time() - began:.1f} s")
+            return True
+        time.sleep(.2)
+    return False
+
+
+ways = [("Home", "input keyevent HOME"), ("Recents", "input keyevent APP_SWITCH"), ("Back", "input keyevent BACK")]
+if sdk >= 30:
+    ways.append(("a swipe up", f"input swipe {W // 2} {H - 8} {W // 2} {int(H * .45)} 120"))
+for name, command in ways:
+    phone_button()
+    time.sleep(4)
+    expect(f"the phone app opens (before {name})", not covered())
+    if name == "Home":
+        picture("24-dialler")
+    sh(command)
+    if name == "Back":          # the first one may only close the keypad
+        time.sleep(1)
+        if not covered():
+            sh(command)
+    expect(f"locked at once after Phone, then {name}", back_within(4))
+    time.sleep(6)
+    expect(f"and stays locked ({name})", covered())
+picture("24-after-dialler")
+phone_button()
+time.sleep(3)
+sh("am start -a android.intent.action.VIEW -d content://contacts/people")
+time.sleep(32)
+expect("locked after half a minute in any other app", covered())
+
 for ringer in ("SILENT", "NORMAL"):
     sh(f"cmd audio set-ringer-mode {ringer}")
     print(adb("emu", "gsm", "call", "5551234"))
@@ -215,14 +333,21 @@ for ringer in ("SILENT", "NORMAL"):
     time.sleep(4)
     expect(f"steps aside during a phone call ({ringer})", not covered())
     picture(f"24-talking-{ringer.lower()}")
+    sh("input keyevent HOME")
+    expect(f"locked when the call's screen is left ({ringer})", back_within(4))
+    time.sleep(2)
+    picture(f"24-under-{ringer.lower()}")
+    alive = "OFFHOOK" in sh("dumpsys telecom | grep -i state") or "mCallState=2" in sh("dumpsys telephony.registry")
+    expect(f"the call goes on under the lock ({ringer})", alive)
+    phone_button()
+    time.sleep(3)
+    expect(f"back to the call ({ringer})", not covered())
+    picture(f"24-again-{ringer.lower()}")
     adb("emu", "gsm", "cancel", "5551234")
     time.sleep(6)
     expect(f"locked again after the call ({ringer})", covered())
 
 time.sleep(1)
-foot = H * .885 + (H * .115) / 2
-if int(sh("getprop ro.build.version.sdk")) < 30:       # three buttons at the bottom
-    foot = H - 48 * density - 35 * density
 sh(f"input tap {int(W * .68)} {int(foot)}")
 time.sleep(3)
 picture("25-emergency")
@@ -282,11 +407,43 @@ picture("40-strict")
 tab(4)
 picture("41-strict-settings")
 
+print("== the whole ayah, on every kind of screen")
+PRAYERS = ("fajr", "dhuhr", "asr", "maghrib", "isha")
+for p in PRAYERS:
+    lock_now(p, language="en")
+    time.sleep(2)
+    picture(f"45-{p}")
+lock_now("dhuhr", language="ar")
+time.sleep(2)
+picture("45-dhuhr-ar")
+lock_now("dhuhr", language="fr")
+time.sleep(2)
+picture("45-dhuhr-fr")
+sh("settings put system font_scale 1.5")
+sh("wm size 720x1280")
+sh("wm density 340")
+time.sleep(4)
+for p in ("fajr", "dhuhr"):
+    lock_now(p, language="fr")
+    time.sleep(3)
+    picture(f"46-small-{p}")
+sh("wm size 480x800")
+sh("wm density 240")
+time.sleep(4)
+lock_now("dhuhr", language="fr")
+time.sleep(3)
+picture("46-tiny-dhuhr")
+sh("wm size reset")
+sh("wm density reset")
+sh("settings put system font_scale 1.0")
+time.sleep(4)
+sh(f"am force-stop {APP}")
+
 print("== the final version, set up by hand")
 adb("uninstall", APP)
 print(adb("install", sys.argv[3]))
 start()
-sh("input tap %d %d" % (W / 2, H * .24))
+tap_text("Search for your city")
 time.sleep(1)
 # A city with no lock near this moment, so that only the test lock can start.
 clock = datetime.datetime.fromtimestamp(int(sh("date +%s")), datetime.timezone.utc)
@@ -298,7 +455,7 @@ free = next(name for name, lat, lon in (("cassino", 41.49, 13.83), ("tokyo", 35.
                    if p != "sunrise"))
 sh("input text " + free)
 time.sleep(6)
-sh("input tap %d %d" % (W / 3, H * .295))
+expect("final version: city found", tap_text(free.capitalize()))
 time.sleep(5)
 picture("50-final-today")
 sh(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")

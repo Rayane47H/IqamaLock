@@ -13,8 +13,8 @@ android {
         // 34 on purpose: from 35 on, Android no longer lets the lock come back
         // to the front after the phone's own Settings have hidden it.
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildTypes {
         release {

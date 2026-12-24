@@ -1,8 +1,12 @@
 package io.github.rayane47h.iqamalock
 
+import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
@@ -32,13 +36,32 @@ class LockService : Service() {
     private var session: Session? = null
     private var title = ""
     private var view: LockView? = null
+    // The lock steps aside for the phone screen only, until `asideUntil`.
     private var asideUntil = 0L
+    private var asideSince = 0L
+    private var away = false            // the phone screen has come to the front
+    private var busy = false            // ringing or in a call
+    private var ringing = false
+    private var homeOnTop = false
+    private val home by lazy {
+        packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+    }
+    /** Home or Recents was pressed. */
+    private val leaving = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getStringExtra("reason") in LEAVING) back()
+        }
+    }
     private var lost = 0
 
     companion object {
         private const val TEST_SECONDS = 20L
-        /** Time to dial. If a call starts, the lock waits until it ends. */
-        private const val DIAL_MS = 45_000L
+        /** Longest time to dial, and to see the call's own screen. A call goes on under the lock. */
+        private const val DIAL_MS = 30_000L
+        private const val CALL_MS = 60_000L
+        /** The dialler can't lead back to a video call in another app, so that is left alone for longer. */
+        private const val INTERNET_CALL_MS = 3_600_000L
+        private val LEAVING = setOf("homekey", "recentapps", "gestureNav", "fs_gesture")
 
         fun start(context: Context, test: Boolean = false) {
             context.startForegroundService(Intent(context, LockService::class.java).putExtra("test", test))
@@ -47,10 +70,15 @@ class LockService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onCreate() {
         store = Store(this)
         windows = getSystemService(WindowManager::class.java)
         audio = getSystemService(AudioManager::class.java)
+        @Suppress("DEPRECATION")
+        val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(leaving, filter, RECEIVER_EXPORTED)
+        else registerReceiver(leaving, filter)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -107,17 +135,59 @@ class LockService : Service() {
         val s = session ?: return
         val now = SystemClock.elapsedRealtime()
         if (now >= s.ends) return finish("kept")
-        // Never cover a phone call, ringing or answered.
-        val calling = audio.mode != AudioManager.MODE_NORMAL
-        if (calling || now < asideUntil) hide() else show(s)
+        phone(now)
+        if (now < asideUntil) hide() else show(s)
         view?.let {
-            it.tick()
+            it.tick(busy)
             // Something else took the front: the notification shade, or the
             // phone's Settings, which hide the lock. Go back over it.
             lost = if (it.hasWindowFocus()) 0 else lost + 1
             if (lost % 4 == 2) cover()
         }
         handler.postDelayed(::tick, 250)
+    }
+
+    /** Is the phone screen still in front? If not, the lock comes back. */
+    private fun phone(now: Long) {
+        val mode = audio.mode
+        val was = busy
+        val rang = ringing
+        busy = mode != AudioManager.MODE_NORMAL
+        ringing = busy && mode != AudioManager.MODE_IN_CALL && mode != AudioManager.MODE_IN_COMMUNICATION
+        when {
+            ringing -> aside(CALL_MS)                                   // as long as it rings
+            busy && (!was || rang) -> aside(if (mode == AudioManager.MODE_IN_CALL) CALL_MS else INTERNET_CALL_MS)
+            was && !busy -> asideUntil = 0                              // the call is over
+        }
+        if (now >= asideUntil) return
+        val top = homeOnTop
+        homeOnTop = homeInFront()
+        if (homeOnTop && !top && !ringing) asideUntil = 0
+        if (!LockActivity.front) away = true
+        else if (!ringing && (away || now - asideSince > 2500)) asideUntil = 0      // the phone screen was closed
+    }
+
+    private fun aside(ms: Long) {
+        asideSince = SystemClock.elapsedRealtime()
+        asideUntil = asideSince + ms
+        away = !LockActivity.front
+        homeOnTop = homeInFront()
+    }
+
+    private fun back() {
+        if (ringing || asideUntil == 0L) return
+        asideUntil = 0
+        handler.removeCallbacksAndMessages(null)
+        tick()
+    }
+
+    /** Android shows an app only its own tasks and the home screen here, which is all we need. */
+    private fun homeInFront(): Boolean = try {
+        @Suppress("DEPRECATION")
+        val top = getSystemService(ActivityManager::class.java).getRunningTasks(1).firstOrNull()?.topActivity?.packageName
+        top != null && top == home
+    } catch (_: SecurityException) {
+        false
     }
 
     private fun show(s: Session) {
@@ -135,7 +205,7 @@ class LockService : Service() {
     }
 
     /** The phone's own buttons, or the gesture line, at the bottom. */
-    @android.annotation.SuppressLint("DiscouragedApi", "InternalInsetResource")
+    @SuppressLint("DiscouragedApi", "InternalInsetResource")
     private fun barHeight(): Int {
         if (Build.VERSION.SDK_INT >= 30) return windows.maximumWindowMetrics.windowInsets
             .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom
@@ -172,7 +242,7 @@ class LockService : Service() {
     }
 
     private fun dial() {
-        asideUntil = SystemClock.elapsedRealtime() + DIAL_MS
+        aside(DIAL_MS)
         hide()
         try {
             startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -215,6 +285,7 @@ class LockService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(leaving)
         handler.removeCallbacksAndMessages(null)
         hide()
         super.onDestroy()

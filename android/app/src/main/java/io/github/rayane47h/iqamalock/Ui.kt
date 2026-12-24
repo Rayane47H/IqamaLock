@@ -48,6 +48,7 @@ class Ui(val context: Context, val store: Store) {
     val regular = font(context, if (t.rtl) "IBMPlexSansArabic-Regular" else "IBMPlexSans-Regular")
     val bold = font(context, if (t.rtl) "IBMPlexSansArabic-SemiBold" else "IBMPlexSans-SemiBold")
     val naskh = font(context, "NotoNaskhArabic-Regular")
+    val quran = font(context, "AmiriQuran-Regular")
 
     companion object {
         private val fonts = HashMap<String, Typeface>()

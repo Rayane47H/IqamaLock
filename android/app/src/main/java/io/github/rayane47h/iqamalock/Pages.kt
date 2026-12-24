@@ -405,8 +405,23 @@ class CityPage(home: MainActivity) : Page(home, home.ui.t["nav_location"]) {
         lockedNotice()
         val city = store.city
         body.addView(ui.text(if (city == null) t["set_city"] else t("current_city", "city" to "\u2068${city.name}\u2069"), 19, true))
-        if (city == null) body.addView(soft(t["set_city_hint"]).apply { setPadding(0, ui.px(4), 0, 0) })
+        val hint = when {
+            home.locating == "wait" -> "loc_wait"
+            home.locating.isNotEmpty() -> "loc_" + home.locating
+            store.auto -> "loc_auto"
+            else -> "loc_hint"
+        }
+        body.addView(soft(t[hint]).apply { setPadding(0, ui.px(4), 0, 0) })
         space(14)
+        val may = (!strict || store.auto) && home.locating != "wait"
+        body.addView(ui.button(t["loc_btn"]) { home.locate() }.apply { isEnabled = may; alpha = if (may) 1f else .5f })
+        if (home.locating == "off" || home.locating == "denied") {
+            space(10)
+            body.addView(ui.button(t["loc_open"], Ui.Kind.PLAIN) { if (home.locating == "off") home.openLocation() else home.openInfo() })
+        }
+        space(22)
+        body.addView(ui.text(t["loc_or"], 16, true))
+        space(8)
         val search = EditText(home).apply {
             hint = t["search_city"]
             typeface = ui.regular

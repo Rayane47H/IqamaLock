@@ -11,6 +11,9 @@ import java.lang.ref.WeakReference
  */
 class LockActivity : Activity() {
     companion object {
+        /** This page, and not another app, is on the screen. */
+        var front = false
+            private set
         private var now: WeakReference<LockActivity>? = null
         fun close() {
             now?.get()?.finishAndRemoveTask()
@@ -27,7 +30,13 @@ class LockActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        front = true
         val store = Store(this)
         if (store.session() == null) finishAndRemoveTask() else LockService.start(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        front = false
     }
 }

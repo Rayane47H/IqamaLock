@@ -43,6 +43,17 @@ class CoreTest {
         assertTrue(abs(skyAt(12.75).sun!! - .5f) < .1f)
     }
 
+    @Test fun theNearestCity() {
+        fun row(name: String, code: String, lat: Double, lon: Double) = Cities.Row(City(name, code, lat, lon), code, listOf(name))
+        val rows = listOf(row("Roma", "IT", 41.89, 12.51), row("Cassino", "IT", 41.49, 13.83), row("Suva", "FJ", -18.14, 178.44))
+        val c = Place.city(rows, 41.5012, 13.8249)
+        assertEquals("Cassino", c.name)
+        assertEquals(41.5, c.lat, 1e-9)
+        assertEquals(13.82, c.lon, 1e-9)
+        assertEquals("Suva", Place.city(rows, -18.0, -179.9).name)       // over the date line
+        assertEquals(118.0, Place.distance(41.89, 12.51, 41.49, 13.83), 4.0)
+    }
+
     @Test fun everyLanguageIsComplete() {
         val fields = Regex("\\{(\\w+)}")
         val en = Texts.ALL.getValue("en")

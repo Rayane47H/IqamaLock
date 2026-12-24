@@ -87,10 +87,70 @@ class MainActivity : Activity() {
             Alarms.startIfDue(this)
         } catch (_: IllegalStateException) {
         }
+        if (locating == "off" && Place.on(this) || locating == "denied" && Place.allowed(this)) locating = ""
         open(tab, false)
         handler.removeCallbacksAndMessages(null)
         refresh()
+        follow()
     }
+
+    // -- the phone's location ---------------------------------------------------
+    /** "", "wait", "off", "denied" or "none": shown on the City page. */
+    var locating = ""
+        private set
+    private var followed = 0L
+
+    fun locate() {
+        when {
+            !Place.allowed(this) -> return requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2)
+            !Place.on(this) -> locating = "off"
+            else -> {
+                locating = "wait"
+                look { city ->
+                    locating = if (city == null) "none" else ""
+                    if (city != null) {
+                        store.located(city)
+                        changed()
+                        firstLook = true
+                    }
+                    open(if (city != null && tab == 2) 0 else tab, city != null)
+                }
+            }
+        }
+        reopen()
+    }
+
+    private fun look(done: (City?) -> Unit) = Place.find(applicationContext) { l ->
+        if (l == null) done(null) else Thread {
+            val city = Place.city(Cities.load(applicationContext), l.latitude, l.longitude)
+            runOnUiThread { if (!isDestroyed) done(city) }
+        }.start()
+    }
+
+    /** Travelling: a new place gets its own prayer times when the app is opened. */
+    private fun follow() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!store.auto || !Place.allowed(this) || !Place.on(this) || followed != 0L && now - followed < 600_000) return
+        followed = now
+        look { city ->
+            val old = store.city
+            if (city == null || old == null || !store.auto || Place.distance(city.lat, city.lon, old.lat, old.lon) < 15) return@look
+            store.located(city)
+            changed()
+            if (tab == 0 || tab == 2) reopen()
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, names, results)
+        if (code != 2) return
+        if (Place.allowed(this)) locate() else if (results.isNotEmpty()) {
+            locating = "denied"
+            reopen()
+        }
+    }
+
+    fun openLocation() { go(Settings.ACTION_LOCATION_SOURCE_SETTINGS, false) }
 
     override fun onPause() {
         super.onPause()

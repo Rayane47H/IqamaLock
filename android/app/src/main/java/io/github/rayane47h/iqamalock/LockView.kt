@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.ActionMode
 import android.view.Gravity
 import android.view.KeyEvent
@@ -35,6 +36,11 @@ class LockView(
     private val form = ui.column(12)
     private val foot = ui.row()
     private val line: EditText
+    private val arabic: TextView
+    private val meaning: TextView
+    private val name: TextView
+    private val call: TextView
+    private var big = 62f
 
     private inner class Picture : LiveView(ui.context, ui.moves) {
         private var scene: LockScene? = null
@@ -52,7 +58,11 @@ class LockView(
         }
     }
 
+    /** Everything here has a fixed size: the phone's larger letters would push the verse off the screen. */
+    private fun TextView.letters(v: Float) = setTextSize(TypedValue.COMPLEX_UNIT_PX, v * ui.dp)
+
     private fun centred(value: String, size: Number, heavy: Boolean = false) = ui.text(value, size, heavy, white).apply {
+        letters(size.toFloat())
         textAlignment = View.TEXT_ALIGNMENT_CENTER
         gravity = Gravity.CENTER
     }
@@ -63,26 +73,37 @@ class LockView(
         isClickable = true
         fillWith(picture)
 
-        names.addView(centred(Texts.ARABIC_NAMES.getValue(title), 44).apply {
+        name = centred(Texts.ARABIC_NAMES.getValue(title), 44).apply {
             typeface = ui.naskh
             includeFontPadding = true
-        })
+        }
+        names.addView(name)
         if (!t.rtl) names.addView(centred(t[title], 20, true))
         column.addView(names)
         column.addView(count)
         column.addView(centred(t("opens_at", "time" to ui.clock(session.closes)), 16))
         column.addView(View(ui.context), LinearLayout.LayoutParams(1, ui.px(22)))
 
-        val (arabic, ref) = Texts.VERSES.getValue(session.prayer)
-        verse.addView(centred(arabic, 23).apply { typeface = ui.naskh; includeFontPadding = true })
-        val meaning = t["m_" + session.prayer]
-        if (meaning.isNotEmpty()) verse.addView(centred(meaning, 15))
+        val (ayah, ref) = Texts.VERSES.getValue(session.prayer)
+        // The number of the ayah stands in its own sign at the end.
+        val number = ref.substringAfter(':').map { '\u0660' + (it - '0') }.joinToString("")
+        arabic = centred("$ayah\u00a0\u06dd$number", 27).apply {
+            typeface = ui.quran
+            includeFontPadding = true
+            setLineSpacing(0f, 1f)
+            textDirection = View.TEXT_DIRECTION_RTL
+            textLocale = java.util.Locale("ar")
+        }
+        verse.addView(arabic)
+        meaning = centred(t["m_" + session.prayer], 15)
+        if (meaning.text.isEmpty()) meaning.visibility = View.GONE
+        verse.addView(meaning)
         verse.addView(centred(t("quran", "ref" to "\u2066$ref\u2069"), 13).apply { alpha = .85f })
         column.addView(verse)
 
         line = EditText(ui.context).apply {
             typeface = ui.regular
-            textSize = 17f
+            letters(17f)
             setTextColor(tint(0x12282c))
             background = ui.rounded(white, 12)
             gravity = Gravity.CENTER
@@ -123,7 +144,8 @@ class LockView(
         addView(column, LayoutParams(MATCH, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
 
         foot.gravity = Gravity.CENTER
-        foot.addView(glass(t["call"]) { phone() })
+        call = glass(t["call"]) { phone() }
+        foot.addView(call)
         if (ui.store.emergencyExit) {
             foot.addView(View(ui.context), LinearLayout.LayoutParams(ui.px(12), 1))
             foot.addView(glass(t["emergency"]) { show(true) })
@@ -139,6 +161,7 @@ class LockView(
     private fun right() = Texts.matches(line.text.toString(), t["em_sentence"])
 
     private fun glass(value: String, action: () -> Unit): TextView = ui.text(value, 16, false, white).apply {
+        letters(16f)
         gravity = Gravity.CENTER
         textAlignment = View.TEXT_ALIGNMENT_CENTER
         minHeight = ui.px(48)
@@ -158,6 +181,25 @@ class LockView(
             bar + ((height - bar - s.opening.bottom - ui.px(48)) / 2).toInt().coerceAtLeast(ui.px(8))
         column.requestLayout()
         foot.requestLayout()
+        fit(w, (s.opening.bottom - s.opening.width() * .25f - (column.layoutParams as LayoutParams).topMargin).toInt())
+    }
+
+    /** Make the letters smaller, step by step, until the whole verse is above the mosques. */
+    private fun fit(w: Int, room: Int) {
+        fun fits(k: Float, side: Float): Boolean {
+            arabic.letters(27 * k)
+            arabic.setPadding(0, (ui.dp * 6 * k).toInt(), 0, 0)
+            meaning.letters(15 * k.coerceAtLeast(.8f))
+            name.letters(44 * side)
+            big = 62 * side
+            if (form.visibility != View.VISIBLE) count.letters(big)
+            column.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            return column.measuredHeight <= room
+        }
+        val steps = listOf(1f, .94f, .88f, .82f, .76f, .7f, .64f)
+        if (steps.any { fits(it, (it + .06f).coerceAtMost(1f)) }) return
+        meaning.visibility = View.GONE          // a very small screen: the ayah itself comes first
+        steps.any { fits(it, it * .85f) }
     }
 
     private fun height0() = height.toFloat()
@@ -166,7 +208,7 @@ class LockView(
         line.setText("")
         form.visibility = if (on) View.VISIBLE else View.GONE
         for (v in listOf(names, verse, foot)) v.visibility = if (on) View.GONE else View.VISIBLE
-        count.textSize = if (on) 40f else 62f
+        count.letters(if (on) 40f else big)
         val keys = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         if (on) {
             line.requestFocus()
@@ -177,7 +219,9 @@ class LockView(
         }
     }
 
-    fun tick() {
+    fun tick(calling: Boolean = false) {
+        val label = t[if (calling) "to_call" else "call"]
+        if (call.text.toString() != label) call.text = label
         val left = ((session.ends - SystemClock.elapsedRealtime()) + 999).coerceAtLeast(0) / 1000
         val value = "\u2066%d:%02d\u2069".format(java.util.Locale.ENGLISH, left / 60, left % 60)
         if (count.text.toString() != value) {
