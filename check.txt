@@ -1,0 +1,248 @@
+== first start
+picture 01-first
+OK   location button
+picture 01-may-i
+OK   the phone asks for the location
+picture 01-waiting
+OK   shows a city or says that nothing was found
+picture 01-located
+diary: <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="log">12-24 22:12:39 location: asked, allowed false, on true&#10;12-24 22:12:44 location: permission 0, 0&#10;12-24 22:12:44 location: asked, allowed true, on true&#10;12-24 22:12:44 location: sources network gps, last none&#10;12-24 22:12:45 location: found by gps after 0 s</string>
+</map>
+
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="country">US</string>
+    <boolean name="auto" value="true" />
+    <string name="method">isna</string>
+    <string name="city">Ukiah</string>
+    <string name="lon">-123.15</string>
+    <string name="lat">39.24</string>
+</map>
+
+
+picture 01-off
+OK   says that location is off
+
+OK   search still works
+picture 02-search
+
+picture 03-setup
+
+picture 10-en-light-0
+picture 10-en-light-1
+picture 10-en-light-2
+picture 10-en-light-3
+picture 10-en-light-4
+
+picture 10-ar-dark-0
+picture 10-ar-dark-1
+picture 10-ar-dark-2
+picture 10-ar-dark-3
+picture 10-ar-dark-4
+
+picture 10-fr-dark-0
+picture 10-fr-dark-1
+picture 10-fr-dark-2
+picture 10-fr-dark-3
+picture 10-fr-dark-4
+== a real lock
+
+OK   not locked before the time
+    RTC_WAKEUP #0: Alarm{5c3c7e3 type 0 when 1798150500000 io.github.rayane47h.iqamalock}
+      tag=*walarm*:warn
+      type=0 expectedWhenElapsed=+24s154ms expectedMaxWhenElapsed=+24s154ms whenElapsed=+24s154ms maxWhenElapsed=+24s154ms when=2026-12-24 22:15:00.000
+      window=0 repeatInterval=0 count=0 flags=0x9
+      operation=PendingIntent{7d575e0: PendingIntentRecord{b0da099 io.github.rayane47h.iqamalock broadcastIntent}}
+Batch{b122f5e num=2 start=219612 end=227112 flgs=0x8}:
+    ELAPSED_WAKEUP #1: Alarm{1e0ff3f type 2 when 219612 com.google.android.gms}
+      tag=*walarm*:com.google.android.location.ALARM_WAKEUP_ACTIVITY_DETECTION
+--
+    RTC_WAKEUP #0: Alarm{3d9c9d1 type 0 when 1798150560000 io.github.rayane47h.iqamalock}
+      tag=*walarm*:lock
+      type=0 expectedWhenElapsed=+1m24s154ms expectedMaxWhenElapsed=+1m24s154ms whenElapsed=+1m24s154ms maxWhenElapsed=+1m24s154ms when=2026-12-24 22:16:00.000
+      window=0 repeatInterval=0 count=0 flags=0x9
+      operation=PendingIntent{7decc36: PendingIntentRecord{3d99737 io.github.rayane47h.iqamalock broadcastIntent}}
+Batch{b4254a4 num=1 start=378856 end=416356}:
+    ELAPSED_WAKEUP #0: Alarm{be0320d type 2 when 378856 com.google.android.gms}
+      tag=*walarm*:com.google.android.location.ALARM_WAKEUP_LOCATOR
+
+OK   warned before the lock
+OK   locked by the alarm, with the app closed
+picture 20-lock
+OK   still locked after Home
+OK   still locked after Recents
+OK   still locked after Back
+covered 1.1 s after another app was opened
+OK   still locked when another app opens
+picture 21-other-app
+OK   and stays locked over it
+Starting: Intent { act=android.settings.SETTINGS }
+
+the phone's Settings: opened False, covered again after 15.0 s
+OK   goes back over the phone's Settings
+picture 22-settings
+Starting: Intent { act=android.settings.APPLICATION_DETAILS_SETTINGS dat=package:io.github.rayane47h.iqamalock }
+
+the app's info page: opened False, covered again after 15.3 s
+OK   goes back over the app's info page
+picture 22-page
+  Window #0 Window{5f66f52 u0 InputMethod}:
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #1 Window{1c4795d u0 NavigationBar0}:
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    isVisible=true
+  Window #2 Window{6a3def6 u0 StatusBar}:
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    isVisible=true
+  Window #3 Window{5dcb663 u0 IqamaLock}:
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    isVisible=true
+  Window #4 Window{e87236a u0 AssistPreviewPanel}:
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #5 Window{b149c33 u0 DockedStackDivider}:
+    mPolicyVisibility=false mLegacyPolicyVisibilityAfterAnim=false mAppOpVisibility=true parentHidden=false mPermanentlyHidden=false mHiddenWhileSuspended=false mForceHideNonSystemOverlayWindow=false
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #6 Window{77a7413 u0 com.android.settings/com.android.settings.applications.InstalledAppDetails}:
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    isVisible=true
+  Window #7 Window{626f4e7 u0 com.android.settings/com.android.settings.homepage.SettingsHomepageActivity}:
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #8 Window{11f7d8f u0 com.android.contacts/com.android.contacts.activities.PeopleActivity}:
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #9 Window{7417b8d u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}:
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #10 Window{4845405 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}:
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #11 Window{ef48556 u0 io.github.rayane47h.iqamalock/io.github.rayane47h.iqamalock.MainActivity}:
+    mHasSurface=false isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+  Window #12 Window{50c359e u0 com.android.systemui.ImageWallpaper}:
+    mHasSurface=true isReadyForDisplay()=false mWindowRemovalAllowed=false
+    isVisible=false
+
+picture 22-shade
+OK   still locked after the notification shade
+OK   locked again after the app was killed
+picture 23-killed
+OK   the lock stays when Phone is tapped (before Home)
+OK   never uncovered after Phone, then Home
+OK   the lock stays when Phone is tapped (before Recents)
+OK   never uncovered after Phone, then Recents
+OK   the lock stays when Phone is tapped (before Back)
+OK   never uncovered after Phone, then Back
+picture 24-pad
+picture 24-pad-typed
+OK   a number can be dialled in the lock
+line: 2
+OK   calls from inside the lock
+OK
+
+OK   never uncovered during this call
+picture 24-calling
+OK   hang up button
+OK   hung up from the lock
+OK
+
+OK   covered while it rings (SILENT)
+picture 24-ring-silent
+OK   answer button (SILENT)
+OK   answered from the lock (SILENT)
+OK   never uncovered while talking (SILENT)
+picture 24-talking-silent
+OK   hang up button (SILENT)
+OK   the call is over (SILENT)
+OK
+
+OK   covered while it rings (NORMAL)
+picture 24-ring-normal
+OK   answer button (NORMAL)
+OK   answered from the lock (NORMAL)
+OK   never uncovered while talking (NORMAL)
+picture 24-talking-normal
+OK   hang up button (NORMAL)
+OK   the call is over (NORMAL)
+diary: <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="log">12-24 22:12:39 location: asked, allowed false, on true&#10;12-24 22:12:44 location: permission 0, 0&#10;12-24 22:12:44 location: asked, allowed true, on true&#10;12-24 22:12:44 location: sources network gps, last none&#10;12-24 22:12:45 location: found by gps after 0 s&#10;12-24 22:13:02 location: asked, allowed true, on false&#10;12-24 22:16:00 lock shown&#10;12-24 22:16:00 lost the front&#10;12-24 22:17:02 lost the front&#10;12-24 22:18:03 phone TALKING&#10;12-24 22:18:18 phone FREE&#10;12-24 22:18:21 phone RINGING&#10;12-24 22:18:29 phone TALKING&#10;12-24 22:18:40 phone FREE&#10;12-24 22:18:44 phone RINGING&#10;12-24 22:18:52 phone TALKING&#10;12-24 22:19:03 phone FREE</string>
+</map>
+
+picture 24-urgent
+picture 24-urgent-typed
+OK   112 can be dialled
+picture 24-urgent-dialler
+OK   112 opens the phone's own app
+OK   and the lock is back after 15 seconds
+picture 25-emergency
+OK   a wrong sentence does not open it
+picture 26-typed
+OK   the right sentence opens it
+OK   remembered as left early
+picture 27-opened
+== a lock that ends by itself
+
+OK   found the test button
+OK   test lock starts
+picture 30-test-lock
+Total frames rendered: 138
+Janky frames: 137 (99.28%)
+50th percentile: 73ms
+90th percentile: 150ms
+95th percentile: 300ms
+99th percentile: 1250ms
+
+OK   test lock ends
+== strict mode
+
+picture 40-strict
+picture 41-strict-settings
+== the whole ayah, on every kind of screen
+
+picture 45-fajr
+
+picture 45-dhuhr
+
+picture 45-asr
+
+picture 45-maghrib
+
+picture 45-isha
+
+picture 45-dhuhr-ar
+
+picture 45-dhuhr-fr
+
+picture 46-small-fajr
+
+picture 46-small-dhuhr
+
+picture 46-tiny-dhuhr
+== the final version, set up by hand
+Serving...
+Performing Incremental Install
+Unknown command: install-incremental
+Performing Streamed Install
+Success
+
+OK   final version: location button
+OK   final version: asks
+OK   final version: shows a city or says that nothing was found
+picture 49-final-located
+OK   final version: city found
+picture 50-final-today
+OK   final version: settings open
+OK   final version: locks
+picture 51-final-lock
+OK   final version: opens again
+OK   final version: copies a report
+picture 52-report
+OK   no crash
+PROBLEMS: []
