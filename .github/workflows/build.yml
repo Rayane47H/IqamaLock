@@ -21,6 +21,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      - run: python -m pytest -q -s tests/test_place.py
       - run: pyinstaller --noconfirm IqamaLock.spec
       - uses: actions/upload-artifact@v4
         with:

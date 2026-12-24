@@ -7,11 +7,12 @@ Locks your Windows PC at prayer time, so you get up and pray. Free and open sour
 ![The lock screen](docs/lock.png)
 
 - **Locks at each prayer.** You choose how many minutes after the adhan it starts and how long it stays. Friday can be longer.
-- **Times follow the sun.** Pick your city once. Prayer times are worked out on your PC every day, with no internet, using 17 calculation methods.
+- **Times follow the sun.** Press "Use my location", or search for your city. Prayer times are worked out on your PC every day, with no internet, using 17 calculation methods.
 - **Strict mode.** For 1 to 30 days you can't switch a lock off, change the times or quit the app.
 - **Emergency exit.** You can leave a lock by typing a sentence. You can turn this off.
 - **Your work stays open.** Nothing is closed. You get a warning a few minutes before.
-- **Private.** No account, no ads, no tracking, no internet connection at all.
+- **A whole ayah for each prayer**, in the Uthmani script, on the lock screen.
+- **Private.** No account, no ads, no tracking. The app never goes online. If you press "Use my location", it asks Windows where you are, and Windows may use Microsoft's location service for that.
 - **A living sky.** The picture follows the real sun and moon of your city, from fajr to isha. Light and dark themes. You can turn the animations off.
 - English, Arabic and French.
 
@@ -23,7 +24,7 @@ Locks your Windows PC at prayer time, so you get up and pray. Free and open sour
 
 1. Download `IqamaLock.exe` from the **Releases** page.
 2. Put it in a folder where it can stay, such as Documents, and open it.
-3. Pick your city.
+3. Press "Use my location", or search for your city.
 
 It starts with Windows and sits next to the clock. Needs Windows 10 (version 1809) or later, 64-bit.
 
@@ -62,6 +63,7 @@ GitHub builds and tests the program on every push. To publish a version, change 
 | `iqamalock/prayer.py` | Prayer times |
 | `iqamalock/engine.py` | When to warn, lock and unlock |
 | `iqamalock/config.py` | Settings and strict mode |
+| `iqamalock/place.py` | Finds the city by location |
 | `iqamalock/system.py` | Everything that talks to Windows |
 | `iqamalock/guard.py` | Strict mode's second copy |
 | `iqamalock/i18n.py` | Texts in every language |

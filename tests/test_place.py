@@ -28,6 +28,15 @@ def test_strict_mode_only_lets_a_found_city_follow(tmp_path):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_windows_answers():
-    from winrt.windows.devices.geolocation import Geolocator
-    assert Geolocator
-    assert place.find()[0] in ("ok", "denied", "none")
+    """Asked from another thread, as the app does. Build machines usually answer "denied"."""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    def ask():
+        try:
+            return asyncio.run(asyncio.wait_for(place._ask(), 40))
+        except Exception as e:
+            return f"{type(e).__name__}: {e}"
+    with ThreadPoolExecutor(1) as pool:
+        print("::notice title=location::" + str(pool.submit(ask).result()))
+        assert pool.submit(place.find).result()[0] in ("ok", "denied", "none")

@@ -209,11 +209,16 @@ class LockWindow(QWidget):
                 return sum(w.heightForWidth(wide) if w.wordWrap() else w.sizeHint().height() for w in lines)
             high = tall(above, wide) + 3 * self.u
             return high <= skyline and high + tall(under, between) + self.verse.layout().spacing() * 2 <= room
+        parts = ((self.ayah, wide), (self.meaning, between), (self.quran, between))
+        for w, _ in parts:          # an earlier size must not count
+            w.setMinimumHeight(0)
+            w.setMaximumHeight(16777215)
         steps = (1.1, 1, .94, .88, .82, .76, .7, .64, .58)
-        if any(fits(k, min(1, k + .1)) for k in steps):
-            return
-        self.meaning.hide()         # a very low screen: the ayah itself comes first
-        any(fits(k, k) for k in steps)
+        if not any(fits(k, min(1, k + .1)) for k in steps):
+            self.meaning.hide()     # a very low screen: the ayah itself comes first
+            any(fits(k, k) for k in steps)
+        for w, across in parts:
+            w.setFixedHeight(w.heightForWidth(across))
 
     def paintEvent(self, _):
         if not self._scene:
