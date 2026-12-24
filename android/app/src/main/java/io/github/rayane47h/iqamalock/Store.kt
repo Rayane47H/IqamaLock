@@ -60,9 +60,8 @@ class Store(private val context: Context) {
     /** The city was found by location, and follows the person. */
     val auto get() = prefs.getBoolean("auto", false)
 
-    /** During strict mode only a city that already follows the location may change. */
+    /** Allowed during strict mode: the real place of the phone does not weaken a lock. */
     fun located(v: City) {
-        if (strict() && !auto) return
         val moved = city?.country != v.country
         prefs.edit().apply {
             put(v)

@@ -193,11 +193,11 @@ class TodayPage(home: MainActivity) : Page(home, null) {
     }
 
     private fun showSetup() {
-        val state = "${home.mayCover()}${home.mayNotify()}${home.mayRun()}"
+        val state = "${home.mayCover()}${home.mayNotify()}${home.mayRun()}${home.mayCall()}"
         if (state == allowed) return
         allowed = state
         setup.removeAllViews()
-        if (home.mayCover() && home.mayNotify() && home.mayRun()) return
+        if (home.mayCover() && home.mayNotify() && home.mayRun() && home.mayCall()) return
         val box = ui.column(4).apply {
             background = ui.rounded(if (home.mayCover()) ui.c.panel else ui.c.warnBg)
             setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(10))
@@ -222,6 +222,7 @@ class TodayPage(home: MainActivity) : Page(home, null) {
                 })
             }
         }
+        if (!home.mayCall()) need(t["setup_phone"], t["setup_phone_hint"]) { home.allowCalls() }
         if (!home.mayNotify()) need(t["setup_notify"], t["setup_notify_hint"]) { home.allowNotify() }
         if (!home.mayRun()) need(t["setup_battery"], t["setup_battery_hint"]) { home.allowRunning() }
         setup.addView(box, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = ui.px(14) })
@@ -405,16 +406,28 @@ class CityPage(home: MainActivity) : Page(home, home.ui.t["nav_location"]) {
         lockedNotice()
         val city = store.city
         body.addView(ui.text(if (city == null) t["set_city"] else t("current_city", "city" to "\u2068${city.name}\u2069"), 19, true))
-        val about = when {
-            home.locating == "wait" -> "loc_wait"
-            home.locating.isNotEmpty() -> "loc_" + home.locating
-            store.auto -> "loc_auto"
-            else -> "loc_hint"
+        val state = home.locating
+        val about = if (state.isEmpty()) t[if (store.auto) "loc_auto" else "loc_hint"]
+        else if (state == "found" && city != null) t("loc_found", "city" to "\u2068${city.name}\u2069",
+            "country" to java.util.Locale("", city.country).getDisplayCountry(java.util.Locale(t.language)))
+        else t["loc_$state"]
+        // The answer to a tap has to be seen: a box of its own, in the size of normal text.
+        if (state.isEmpty()) body.addView(soft(about).apply { setPadding(0, ui.px(4), 0, 0) })
+        else {
+            space(10)
+            body.addView(ui.text(about, 17, true).apply {
+                background = ui.rounded(ui.c.panel, 14, if (state == "found") ui.c.teal else ui.c.line)
+                setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14))
+            })
         }
-        body.addView(soft(t[about]).apply { setPadding(0, ui.px(4), 0, 0) })
         space(14)
-        val may = (!strict || store.auto) && home.locating != "wait"
-        body.addView(ui.button(t["loc_btn"]) { home.locate() }.apply { isEnabled = may; alpha = if (may) 1f else .5f })
+        if (state == "found") {
+            body.addView(ui.button(t["loc_go"]) { home.open(0) })
+            space(10)
+        }
+        val may = state != "wait"
+        body.addView(ui.button(t["loc_btn"], if (state == "found") Ui.Kind.PLAIN else Ui.Kind.FILLED) { home.locate() }
+            .apply { isEnabled = may; alpha = if (may) 1f else .5f })
         if (home.locating == "off" || home.locating == "denied") {
             space(10)
             body.addView(ui.button(t["loc_open"], Ui.Kind.PLAIN) { if (home.locating == "off") home.openLocation() else home.openInfo() })
@@ -450,7 +463,18 @@ class CityPage(home: MainActivity) : Page(home, home.ui.t["nav_location"]) {
             home.changed()
             home.reopen()
         }))
-        WORK.execute { Cities.load(home.applicationContext) }
+        val code = Place.country(home)
+        WORK.execute {
+            val rows = Cities.load(home.applicationContext)
+            if (state != "none" || strict || code.isEmpty()) return@execute
+            val big = rows.filter { it.city.country == code }.take(8)
+            view.post {
+                if (turn != 0 || big.isEmpty()) return@post
+                show(big)
+                status.text = t["loc_pick"]
+                status.visibility = View.VISIBLE
+            }
+        }
     }
 
     private fun find(text: String) {
@@ -484,6 +508,7 @@ class CityPage(home: MainActivity) : Page(home, home.ui.t["nav_location"]) {
                 addView(soft(row.countryName, 14))
                 setOnClickListener {
                     val old = store.city
+                    home.locating = ""
                     store.city = row.city
                     if (old == null || old.country != row.city.country) store.method = methodForCountry(row.city.country)
                     home.changed()
@@ -607,6 +632,7 @@ class SettingsPage(home: MainActivity) : Page(home, home.ui.t["nav_settings"]) {
         body.addView(ui.setting(t["test"], t["test_hint"], ui.button(t["test_btn"], Ui.Kind.PLAIN) {
             if (home.mayCover()) LockService.start(home, true) else home.allowCover()
         }))
+        body.addView(ui.setting(t["report"], t["report_hint"], ui.button(t["report_btn"], Ui.Kind.PLAIN) { home.copyReport() }))
         space(16)
         body.addView(soft(t["calls_note"], 14))
         space(6)

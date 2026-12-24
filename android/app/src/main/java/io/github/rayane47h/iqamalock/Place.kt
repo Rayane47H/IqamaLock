@@ -18,7 +18,7 @@ import kotlin.math.cos
 /** Finds the city by the phone's location. Nothing is sent anywhere: the city list is in the app. */
 object Place {
     private const val FRESH = 30 * 60_000L
-    private const val WAIT = 25_000L
+    private const val WAIT = 20_000L
 
     fun allowed(context: Context) =
         context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -27,6 +27,8 @@ object Place {
 
     private fun sources(m: LocationManager) = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
         .filter { it in m.allProviders && m.isProviderEnabled(it) }
+
+    fun names(context: Context) = sources(manager(context)).joinToString(" ").ifEmpty { "none" }
 
     fun on(context: Context) = manager(context).let { m ->
         if (Build.VERSION.SDK_INT >= 28) m.isLocationEnabled else sources(m).isNotEmpty()
@@ -41,8 +43,9 @@ object Place {
         val m = manager(context)
         val sources = sources(m)
         val last = sources.mapNotNull {
-            try { m.getLastKnownLocation(it) } catch (_: SecurityException) { null }
+            try { m.getLastKnownLocation(it) } catch (_: RuntimeException) { null }
         }.minByOrNull(::age)
+        Report.add(context, "location: sources ${names(context)}, last ${last?.let { "${age(it) / 60_000} min old" } ?: "none"}")
         if (last != null && age(last) < FRESH) return done(last)
 
         val handler = Handler(Looper.getMainLooper())
@@ -55,6 +58,7 @@ object Place {
             handler.removeCallbacksAndMessages(null)
             stop.cancel()
             listeners.forEach(m::removeUpdates)
+            Report.add(context, "location: " + if (found == null) "nothing found" else "found by ${found.provider}")
             done(found)
         }
         for (name in sources) try {
@@ -71,10 +75,16 @@ object Place {
                 listeners += l
                 m.requestSingleUpdate(name, l, Looper.getMainLooper())
             }
-        } catch (_: SecurityException) {        // this source wants the exact location: do without it
+        } catch (e: RuntimeException) {         // this source wants the exact location, or is broken: do without it
+            Report.add(context, "location: $name refused, $e")
         }
         handler.postDelayed({ end(last) }, WAIT)
     }
+
+    /** The country of the mobile network or the SIM card. Needs no permission. */
+    fun country(context: Context): String = context.getSystemService(android.telephony.TelephonyManager::class.java)?.let {
+        it.networkCountryIso.orEmpty().ifEmpty { it.simCountryIso.orEmpty() }
+    }.orEmpty().uppercase(java.util.Locale.ROOT)
 
     /** The nearest city of the list, with the place's own coordinates for the prayer times. */
     fun city(rows: List<Cities.Row>, lat: Double, lon: Double): City {

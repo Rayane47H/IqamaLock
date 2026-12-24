@@ -6,7 +6,7 @@ Covers the phone at prayer time and opens it again when the time is over. Androi
 
 - The same prayer times, cities and strict mode as the Windows program, worked out on the phone. The app has no internet permission.
 - **Use my location** finds your city and country, and follows you when you travel and open the app. It asks only for the rough location. The phone's own location service (often Google's) finds the place.
-- **Phone calls always work.** Incoming calls show on top of the lock, and the Phone button opens the dialler. As soon as you leave the phone's screen the lock is back, and a call goes on under it. It also comes back after half a minute of dialling or a minute of talking; the button takes you back to the call.
+- **Phone calls inside the lock.** You can call, answer and hang up while the lock stays on the screen. Emergency numbers such as 112 open the phone's own app, because Android allows nothing else.
 - English, Arabic and French. Light and dark themes.
 
 ## Set up
@@ -23,7 +23,7 @@ Some phones (Xiaomi, Huawei, Oppo, Samsung and others) also have their own batte
 
 It helps you keep a promise to yourself. It isn't a security product.
 
-- While the phone's screen is open, a notification can still open another app, for half a minute (a minute during a call; internet calls such as WhatsApp have no limit until you go Home).
+- An emergency number opens the phone's own app for 15 seconds, or until that call ends. An internet call (WhatsApp and others) uncovers the phone while it rings, for a minute at most; once answered it goes on under the lock.
 - The phone can always be restarted. The lock comes back afterwards.
 - Android's own Settings hide windows like this one, so the lock needs a moment to come back over them.
 - Strict mode locks the app's settings, but Android doesn't let an app stop you from uninstalling it.

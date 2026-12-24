@@ -158,6 +158,7 @@ picture("01-located")
 now = stored()
 print(now)
 if sdk >= 31:
+    expect("says what it found", "Found: \u2068Cassino\u2069, Italy" in sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"))
     expect("found Cassino by location", ">Cassino<" in now and ">IT<" in now and 'name="auto" value="true"' in now)
     # Travelling, in strict mode: the city follows.
     strict_end = int(time.time() * 1000) + 86_400_000
@@ -204,6 +205,8 @@ picture("03-setup")
 
 sh(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")
 sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+for name in ("CALL_PHONE", "READ_PHONE_STATE", "ANSWER_PHONE_CALLS"):
+    sh(f"pm grant {APP} android.permission.{name}")
 sh(f"dumpsys deviceidle whitelist +{APP}")
 for look, language in (("light", "en"), ("dark", "ar"), ("dark", "fr")):
     settings(**{**base, "theme": look, "language": language})
@@ -294,24 +297,65 @@ time.sleep(12)
 expect("locked again after the app was killed", covered())
 picture("23-killed")
 
-# The way out that a real person found: tap Phone, then leave the phone app.
+# The way out that a real person found was the Phone button. Now the lock never goes away for it.
+from PIL import Image  # noqa: E402
+
 foot = H * .885 + (H * .115) / 2
 if sdk < 30:       # three buttons at the bottom
     foot = H - 48 * density - 35 * density
+GREEN, RED = (0x1f, 0x8a, 0x4c), (0xc9, 0x40, 0x2d)
+
+
+def button(name, rgb):
+    """Take a picture and find the button of this colour: left, top, right, bottom."""
+    picture(name)
+    shot = Image.open(out / f"{name}.png").convert("RGB")
+    spots = [(x, y) for y in range(shot.height // 4, shot.height, 3) for x in range(0, shot.width, 3)
+             if all(abs(a - b) < 10 for a, b in zip(shot.getpixel((x, y)), rgb))]
+    if len(spots) < 200:
+        print("no button of this colour in", name, len(spots))
+        return None
+    xs, ys = [p[0] for p in spots], [p[1] for p in spots]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def tap_box(box):
+    if box:
+        sh(f"input tap {(box[0] + box[2]) // 2} {(box[1] + box[3]) // 2}")
+    return bool(box)
 
 
 def phone_button():
     sh(f"input tap {int(W * .34)} {int(foot)}")
+    time.sleep(1.5)
 
 
-def back_within(seconds):
-    began = time.time()
+def stays(seconds):
+    """Never uncovered, not even for a moment."""
+    began, ok = time.time(), True
     while time.time() - began < seconds:
-        if covered():
-            print(f"covered after {time.time() - began:.1f} s")
-            return True
+        ok = covered() and ok
+    return ok
+
+
+def line():
+    """0 free, 1 ringing, 2 talking."""
+    return int(re.search(r"mCallState=(\d)", sh("dumpsys telephony.registry"))[1])
+
+
+def dial(digits, name):
+    phone_button()
+    box = button(name, GREEN)
+    if not box:
+        return False
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    wide, high = box[2] - box[0] + 8 * density, box[3] - box[1] + 8 * density
+    for d in digits:
+        at = "123456789*0#".index(d)
+        sh(f"input tap {int(x - (2 - at % 3) * wide)} {int(y - (4 - at // 3) * high)}")
         time.sleep(.2)
-    return False
+    picture(name + "-typed")
+    return tap_box(box)
 
 
 ways = [("Home", "input keyevent HOME"), ("Recents", "input keyevent APP_SWITCH"), ("Back", "input keyevent BACK")]
@@ -319,51 +363,43 @@ if sdk >= 30:
     ways.append(("a swipe up", f"input swipe {W // 2} {H - 8} {W // 2} {int(H * .45)} 120"))
 for name, command in ways:
     phone_button()
-    time.sleep(4)
-    expect(f"the phone app opens (before {name})", not covered())
-    if name == "Home":
-        picture("24-dialler")
+    expect(f"the lock stays when Phone is tapped (before {name})", covered())
     sh(command)
-    if name == "Back":          # the first one may only close the keypad
-        time.sleep(1)
-        if not covered():
-            sh(command)
-    expect(f"locked at once after Phone, then {name}", back_within(4))
-    time.sleep(6)
-    expect(f"and stays locked ({name})", covered())
-picture("24-after-dialler")
-phone_button()
+    expect(f"never uncovered after Phone, then {name}", stays(4))
+    sh("input keyevent BACK")       # close the number pad if it is still open
+    time.sleep(1)
+
+expect("a number can be dialled in the lock", dial("5551234", "24-pad"))
+time.sleep(4)
+print("line:", line())
+expect("calls from inside the lock", line() == 2)
+print(adb("emu", "gsm", "accept", "5551234"))
+sh("input keyevent HOME")
+expect("never uncovered during this call", stays(6))
+expect("hang up button", tap_box(button("24-calling", RED)))
 time.sleep(3)
-sh("am start -a android.intent.action.VIEW -d content://contacts/people")
-time.sleep(32)
-expect("locked after half a minute in any other app", covered())
+expect("hung up from the lock", line() == 0)
 
 for ringer in ("SILENT", "NORMAL"):
     sh(f"cmd audio set-ringer-mode {ringer}")
     print(adb("emu", "gsm", "call", "5551234"))
-    time.sleep(5)
-    print(ringer, sh("dumpsys audio | grep -iE 'mode (owner|:)|Audio mode|mMode' | head -5"))
-    print("ringing, lock on top:", covered())
-    picture(f"24-call-{ringer.lower()}")
-    sh("input keyevent CALL")       # answer
-    time.sleep(4)
-    # Answered with a key, so no call screen opens: the lock waits with "Back to the call".
-    picture(f"24-talking-{ringer.lower()}")
-    sh("input keyevent HOME")
-    expect(f"locked when the call's screen is left ({ringer})", back_within(4))
-    time.sleep(2)
-    picture(f"24-under-{ringer.lower()}")
-    alive = "OFFHOOK" in sh("dumpsys telecom | grep -i state") or "mCallState=2" in sh("dumpsys telephony.registry")
-    expect(f"the call goes on under the lock ({ringer})", alive)
-    phone_button()
+    time.sleep(1)
+    expect(f"covered while it rings ({ringer})", stays(4))
+    expect(f"answer button ({ringer})", line() == 1 and tap_box(button(f"24-ring-{ringer.lower()}", GREEN)))
     time.sleep(3)
-    expect(f"back to the call ({ringer})", not covered())
-    time.sleep(8)
-    expect(f"the phone's screen stays open during the call ({ringer})", not covered())
-    picture(f"24-again-{ringer.lower()}")
-    adb("emu", "gsm", "cancel", "5551234")
-    time.sleep(6)
-    expect(f"locked again after the call ({ringer})", covered())
+    expect(f"answered from the lock ({ringer})", line() == 2)
+    sh("input keyevent HOME")
+    expect(f"never uncovered while talking ({ringer})", stays(5))
+    expect(f"hang up button ({ringer})", tap_box(button(f"24-talking-{ringer.lower()}", RED)))
+    time.sleep(3)
+    expect(f"the call is over ({ringer})", line() == 0 and covered())
+
+expect("112 can be dialled", dial("112", "24-urgent"))
+time.sleep(3)
+picture("24-urgent-dialler")
+expect("112 opens the phone's own app", not covered())
+time.sleep(16)
+expect("and the lock is back after 15 seconds", covered())
 
 time.sleep(1)
 sh(f"input tap {int(W * .68)} {int(foot)}")
@@ -380,8 +416,6 @@ for word in "i have an emergency and i will pray as soon as i can".split():
 time.sleep(3)
 picture("26-typed")
 # Find the button by colour: the coral one.
-from PIL import Image  # noqa: E402
-
 shot = Image.open(out / "26-typed.png").convert("RGB")
 spots = [(x, y) for y in range(0, shot.height, 6) for x in range(0, shot.width, 6)
          if all(abs(a - b) < 14 for a, b in zip(shot.getpixel((x, y)), (0xc9, 0x40, 0x2d)))]
@@ -461,6 +495,13 @@ print("== the final version, set up by hand")
 adb("uninstall", APP)
 print(adb("install", sys.argv[3]))
 start()
+expect("final version: location button", tap_text("Use my location"))
+time.sleep(2)
+expect("final version: asks", tap_text("While using the app", "Allow only while using the app", "Allow"))
+time.sleep(5 if sdk >= 31 else 23)
+picture("49-final-located")
+if sdk >= 31:
+    expect("final version: found by location", "Cassino" in sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"))
 tap_text("Search for your city")
 time.sleep(1)
 # A city with no lock near this moment, so that only the test lock can start.
@@ -491,6 +532,12 @@ if m:
     time.sleep(20)
     expect("final version: opens again", not covered())
 
+tab(4)
+sh(f"input swipe {W // 2} {int(H * .7)} {W // 2} {int(H * .3)} 200")
+time.sleep(1)
+expect("final version: copies a report", tap_text("Copy report"))
+time.sleep(1)
+picture("52-report")
 log = sh("logcat -d -b crash")
 (out / "crash.txt").write_text(log)
 expect("no crash", APP not in log)

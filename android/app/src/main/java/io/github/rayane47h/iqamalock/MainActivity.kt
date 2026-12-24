@@ -39,6 +39,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        Report.watch(this)
         store = Store(this)
         tab = saved?.getInt("tab") ?: if (store.city == null) 2 else 0
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
@@ -95,25 +96,25 @@ class MainActivity : Activity() {
     }
 
     // -- the phone's location ---------------------------------------------------
-    /** "", "wait", "off", "denied" or "none": shown on the City page. */
+    /** "", "wait", "found", "off", "denied" or "none": shown on the City page. */
     var locating = ""
-        private set
     private var followed = 0L
 
     fun locate() {
+        Report.add(this, "location: asked, allowed ${Place.allowed(this)}, on ${Place.on(this)}")
         when {
             !Place.allowed(this) -> return requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2)
             !Place.on(this) -> locating = "off"
             else -> {
                 locating = "wait"
                 look { city ->
-                    locating = if (city == null) "none" else ""
+                    locating = if (city == null) "none" else "found"
                     if (city != null) {
                         store.located(city)
                         changed()
                         firstLook = true
                     }
-                    open(if (city != null && tab == 2) 0 else tab, city != null)
+                    reopen()
                 }
             }
         }
@@ -144,6 +145,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, names, results)
         if (code != 2) return
+        Report.add(this, "location: permission ${results.joinToString()}")
         if (Place.allowed(this)) locate() else if (results.isNotEmpty()) {
             locating = "denied"
             reopen()
@@ -267,6 +269,23 @@ class MainActivity : Activity() {
     @SuppressLint("BatteryLife")
     fun allowRunning() {
         go(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) || go(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, false)
+    }
+
+    fun mayCall() = Phone.allowed(this) || !packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+
+    fun allowCalls() {
+        val asked = store.prefs.getBoolean("askedCalls", false)
+        if (asked && Phone.PERMISSIONS.none { shouldShowRequestPermissionRationale(it) }) openInfo()
+        else {
+            store.prefs.edit().putBoolean("askedCalls", true).apply()
+            requestPermissions(Phone.PERMISSIONS, 3)
+        }
+    }
+
+    fun copyReport() {
+        getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("IqamaLock", Report.text(this)))
+        android.widget.Toast.makeText(this, ui.t["report_done"], android.widget.Toast.LENGTH_LONG).show()
     }
 
     fun allowNotify() {

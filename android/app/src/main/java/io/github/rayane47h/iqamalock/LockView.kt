@@ -24,7 +24,8 @@ import android.widget.TextView
 @SuppressLint("ViewConstructor")
 class LockView(
     private val ui: Ui, private val session: Session, title: String, private val bar: Int,
-    private val leave: () -> Unit, phone: () -> Unit,
+    private val leave: () -> Unit, private val dial: (String) -> String?,
+    private val answer: () -> Unit, private val end: () -> Unit,
 ) : FrameLayout(ui.context) {
     private val t = ui.t
     private val white = 0xffffff
@@ -43,6 +44,15 @@ class LockView(
     private val opens: TextView
     private val gap = View(ui.context)
     private val call: TextView
+    private val exit: TextView
+    private val between = View(ui.context)
+    private var state = Phone.State.FREE
+    // The number pad
+    private val pad = ui.column(8)
+    private val digits: TextView
+    private val said: TextView
+    private val keys = ArrayList<View>()
+    private var number = ""
     private var big = 62f
 
     private inner class Picture : LiveView(ui.context, ui.moves) {
@@ -146,25 +156,67 @@ class LockView(
             gravity = Gravity.CENTER
             addView(open)
             addView(View(ui.context), LinearLayout.LayoutParams(ui.px(10), 1))
-            addView(glass(t["em_back"]) { show(false) })
+            addView(glass(t["em_back"]) { show(null) })
         })
         form.visibility = View.GONE
         column.addView(form)
+
+        digits = centred("", 28, true).apply { minHeight = ui.px(40); textDirection = View.TEXT_DIRECTION_LTR; maxLines = 1 }
+        said = centred(t["dial_type"], 14)
+        pad.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        pad.addView(digits)
+        pad.addView(said)
+        for (line in listOf("123", "456", "789", "*0#")) pad.addView(ui.row(8).apply {
+            for (c in line) addView(glass(if (c == '0') "0 +" else "$c") { type(c) }.apply {
+                letters(21f)
+                setPadding(0, 0, 0, 0)
+                contentDescription = "$c"
+                if (c == '0') setOnLongClickListener { type('+'); true }
+                keys += this
+            }, LinearLayout.LayoutParams(0, ui.px(50), 1f))
+        })
+        pad.addView(ui.row(8).apply {
+            fun wide(v: TextView) = addView(v.apply { setPadding(ui.px(4), 0, ui.px(4), 0); letters(15f); keys += this }, LinearLayout.LayoutParams(0, ui.px(50), 1f))
+            wide(glass(t["em_back"]) { show(null) })
+            wide(glass(t["dial_del"]) { number = number.dropLast(1); digits.text = number })
+            wide(glass(t["dial"]) { ring() }.apply { background = ui.touch(ui.rounded(0x1f8a4c, 12), white) })
+        })
+        pad.visibility = View.GONE
+        column.addView(pad)
         addView(column, LayoutParams(MATCH, WRAP, Gravity.CENTER_HORIZONTAL or Gravity.TOP))
 
         foot.gravity = Gravity.CENTER
-        call = glass(t["call"]) { phone() }
-        foot.addView(call)
-        if (ui.store.emergencyExit) {
-            foot.addView(View(ui.context), LinearLayout.LayoutParams(ui.px(12), 1))
-            foot.addView(glass(t["emergency"]) { show(true) })
+        call = glass(t["call"]) {
+            when (state) {
+                Phone.State.FREE -> show(pad)
+                Phone.State.RINGING -> answer()
+                Phone.State.TALKING -> end()
+            }
         }
+        foot.addView(call)
+        foot.addView(between, LinearLayout.LayoutParams(ui.px(12), 1))
+        exit = glass(t["emergency"]) { if (state == Phone.State.RINGING) end() else show(form) }
+        foot.addView(exit)
+        if (!ui.store.emergencyExit) exit.visibility = View.GONE
         addView(foot, LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         if (ui.moves) {
             alpha = 0f
             animate().alpha(1f).setDuration(600).start()
         }
         tick()
+    }
+
+    private fun type(c: Char) {
+        if (number.length >= 20) return
+        number += c
+        digits.text = number
+        said.text = " "
+    }
+
+    private fun ring() {
+        if (number.isEmpty()) return
+        val problem = dial(number)
+        said.text = t[problem ?: "dial_ing"]
     }
 
     private fun right() = Texts.matches(line.text.toString(), t["em_sentence"])
@@ -190,6 +242,9 @@ class LockView(
             bar + ((height - bar - s.opening.bottom - ui.px(48)) / 2).toInt().coerceAtLeast(ui.px(8))
         column.requestLayout()
         foot.requestLayout()
+        // The number pad has to end above the lower edge of the arch, on small screens too.
+        val space = s.opening.bottom - (column.layoutParams as LayoutParams).topMargin - ui.px(60 + 40 + 24 + 6 * 8)
+        for (k in keys) k.layoutParams.height = (space / 5).toInt().coerceIn(ui.px(34), ui.px(54))
         fit(w, (s.opening.bottom - s.opening.width() * .25f - (column.layoutParams as LayoutParams).topMargin).toInt())
     }
 
@@ -203,7 +258,7 @@ class LockView(
             big = 62 * side
             opens.letters(16 * side.coerceAtLeast(.75f))
             gap.layoutParams.height = ui.px(22 * side * side)
-            if (form.visibility != View.VISIBLE) count.letters(big)
+            if (names.visibility == View.VISIBLE) count.letters(big)
             column.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
             return column.measuredHeight <= room
         }
@@ -216,24 +271,40 @@ class LockView(
 
     private fun height0() = height.toFloat()
 
-    private fun show(on: Boolean) {
+    /** Shows the emergency form or the number pad in place of the verse, or neither. */
+    private fun show(panel: View?) {
+        val on = panel != null
         line.setText("")
-        form.visibility = if (on) View.VISIBLE else View.GONE
+        number = ""
+        digits.text = ""
+        said.text = t["dial_type"]
+        for (p in listOf(form, pad)) p.visibility = if (p === panel) View.VISIBLE else View.GONE
         for (v in listOf(names, verse, foot)) v.visibility = if (on) View.GONE else View.VISIBLE
         count.letters(if (on) 40f else big)
-        val keys = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        if (on) {
+        val board = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        if (panel === form) {
             line.requestFocus()
-            line.postDelayed({ keys.showSoftInput(line, 0) }, 150)
+            line.postDelayed({ board.showSoftInput(line, 0) }, 150)
         } else {
-            keys.hideSoftInputFromWindow(windowToken, 0)
+            board.hideSoftInputFromWindow(windowToken, 0)
             requestFocus()
         }
     }
 
-    fun tick(calling: Boolean = false) {
-        val label = t[if (calling) "to_call" else "call"]
-        if (call.text.toString() != label) call.text = label
+    fun tick(now: Phone.State = Phone.State.FREE) {
+        if (now != state) {
+            state = now
+            if (pad.visibility == View.VISIBLE) show(null)
+            val ring = now == Phone.State.RINGING
+            call.text = t[if (ring) "answer" else if (now == Phone.State.TALKING) "hang_up" else "call"]
+            call.background = ui.touch(when (now) {
+                Phone.State.FREE -> ui.rounded(0, 12).apply { setColor(tint(white, .16f)) }
+                Phone.State.RINGING -> ui.rounded(0x1f8a4c, 12)
+                Phone.State.TALKING -> ui.rounded(0xc9402d, 12)
+            }, white)
+            exit.text = t[if (ring) "decline" else "emergency"]
+            exit.visibility = if (ring || ui.store.emergencyExit) View.VISIBLE else View.GONE
+        }
         val left = ((session.ends - SystemClock.elapsedRealtime()) + 999).coerceAtLeast(0) / 1000
         val value = "\u2066%d:%02d\u2069".format(java.util.Locale.ENGLISH, left / 60, left % 60)
         if (count.text.toString() != value) {
@@ -242,10 +313,10 @@ class LockView(
         }
     }
 
-    /** The back key only closes the emergency form. */
+    /** The back key only closes the emergency form and the number pad. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP && form.visibility == View.VISIBLE) show(false)
+            if (event.action == KeyEvent.ACTION_UP && names.visibility != View.VISIBLE) show(null)
             return true
         }
         return super.dispatchKeyEvent(event)

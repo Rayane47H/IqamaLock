@@ -14,10 +14,12 @@ import android.graphics.PixelFormat
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -36,12 +38,17 @@ class LockService : Service() {
     private var session: Session? = null
     private var title = ""
     private var view: LockView? = null
-    // The lock steps aside for the phone screen only, until `asideUntil`.
+    private lateinit var phone: Phone
+    private var state = Phone.State.FREE
+    // The lock goes away in two cases only: while an internet call rings (or any call, without
+    // the permission for phone calls), and for the phone's own page to call an emergency number.
     private var asideUntil = 0L
     private var asideSince = 0L
-    private var away = false            // the phone screen has come to the front
-    private var busy = false            // ringing or in a call
+    private var away = false            // the other screen has come to the front
     private var ringing = false
+    private var rings = 0
+    private var urgent = false
+    private var ear: PowerManager.WakeLock? = null      // screen off while the phone is at the ear
     private var homeOnTop = false
     private val home by lazy {
         packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
@@ -56,11 +63,8 @@ class LockService : Service() {
 
     companion object {
         private const val TEST_SECONDS = 20L
-        /** Longest time to dial, and to see the call's own screen. A call goes on under the lock. */
-        private const val DIAL_MS = 30_000L
-        private const val CALL_MS = 60_000L
-        /** The dialler can't lead back to a video call in another app, so that is left alone for longer. */
-        private const val INTERNET_CALL_MS = 3_600_000L
+        private const val URGENT_MS = 15_000L
+        private const val RING_MS = 60_000L
         private val LEAVING = setOf("homekey", "recentapps", "gestureNav", "fs_gesture")
 
         fun start(context: Context, test: Boolean = false) {
@@ -72,6 +76,8 @@ class LockService : Service() {
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onCreate() {
+        Report.watch(this)
+        phone = Phone(this)
         store = Store(this)
         windows = getSystemService(WindowManager::class.java)
         audio = getSystemService(AudioManager::class.java)
@@ -135,39 +141,58 @@ class LockService : Service() {
         val s = session ?: return
         val now = SystemClock.elapsedRealtime()
         if (now >= s.ends) return finish("kept")
-        phone(now)
+        calls(now)
         if (now < asideUntil) hide() else show(s)
         view?.let {
-            it.tick(busy)
+            it.tick(state)
             // Something else took the front: the notification shade, or the
             // phone's Settings, which hide the lock. Go back over it.
             lost = if (it.hasWindowFocus()) 0 else lost + 1
             if (lost % 4 == 2) cover()
         }
+        @Suppress("DEPRECATION")
+        near(view != null && state == Phone.State.TALKING && !audio.isSpeakerphoneOn)
         handler.postDelayed(::tick, 250)
     }
 
-    /** Is the phone screen still in front? If not, the lock comes back. */
-    private fun phone(now: Long) {
-        val mode = audio.mode
-        val was = busy
+    /** Phone calls: what the lock shows, and whether it has to step aside. */
+    private fun calls(now: Long) {
+        val before = state
+        state = phone.state()
+        if (state != before) Report.add(this, "phone $state")
         val rang = ringing
-        busy = mode != AudioManager.MODE_NORMAL
-        ringing = busy && mode != AudioManager.MODE_IN_CALL && mode != AudioManager.MODE_IN_COMMUNICATION
+        val mode = audio.mode
+        // Half a second of patience: the phone's own state can come later than the sound.
+        val sound = state == Phone.State.FREE && mode != AudioManager.MODE_NORMAL &&
+            mode != AudioManager.MODE_IN_CALL && mode != AudioManager.MODE_IN_COMMUNICATION
+        rings = if (sound) rings + 1 else 0
+        ringing = rings > 2
         when {
-            ringing -> aside(CALL_MS)                                   // as long as it rings
-            busy && (!was || rang) -> aside(if (mode == AudioManager.MODE_IN_CALL) CALL_MS else INTERNET_CALL_MS)
-            was && !busy -> asideUntil = 0                              // the call is over
+            urgent && state == Phone.State.TALKING -> asideUntil = now + 2000       // help is on the line: leave it alone
+            ringing && !rang -> aside(RING_MS, "ringing")
+            rang && !ringing -> asideUntil = 0                                      // answered or over
         }
-        if (now >= asideUntil) return
+        if (now >= asideUntil) {
+            urgent = false
+            return
+        }
         val top = homeOnTop
         homeOnTop = homeInFront()
-        if (homeOnTop && !top && !ringing) asideUntil = 0
         if (!LockActivity.front) away = true
-        else if (!ringing && (away || now - asideSince > 2500)) asideUntil = 0      // the phone screen was closed
+        if (ringing || urgent && state == Phone.State.TALKING) return
+        if (homeOnTop && !top || LockActivity.front && (away || now - asideSince > 2500)) asideUntil = 0
     }
 
-    private fun aside(ms: Long) {
+    private fun near(on: Boolean) {
+        val lock = ear ?: getSystemService(PowerManager::class.java).let {
+            if (!it.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+            it.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "IqamaLock:ear").apply { setReferenceCounted(false) }.also { w -> ear = w }
+        }
+        if (on && !lock.isHeld) lock.acquire(3_600_000L) else if (!on && lock.isHeld) lock.release()
+    }
+
+    private fun aside(ms: Long, why: String) {
+        Report.add(this, "aside: $why")
         asideSince = SystemClock.elapsedRealtime()
         asideUntil = asideSince + ms
         away = !LockActivity.front
@@ -175,7 +200,7 @@ class LockService : Service() {
     }
 
     private fun back() {
-        if (ringing || asideUntil == 0L) return
+        if (ringing || asideUntil == 0L || urgent && state == Phone.State.TALKING) return
         asideUntil = 0
         handler.removeCallbacksAndMessages(null)
         tick()
@@ -193,13 +218,16 @@ class LockService : Service() {
     private fun show(s: Session) {
         if (view != null) return
         val look = Ui(ContextThemeWrapper(this, android.R.style.Theme_Material_NoActionBar), store)
-        val v = LockView(look, s, title, barHeight(), leave = { finish("left") }, phone = ::dial)
+        val v = LockView(look, s, title, barHeight(), leave = { finish("left") }, dial = ::dial,
+            answer = { phone.answer() }, end = { phone.end() })
         try {
             windows.addView(v, params())
-        } catch (_: WindowManager.BadTokenException) {      // the permission was just taken away
+        } catch (e: WindowManager.BadTokenException) {      // the permission was just taken away
+            Report.add(this, "lock refused: $e")
             return
         }
         view = v
+        Report.add(this, "lock shown")
         v.requestFocus()
         cover()
     }
@@ -241,17 +269,27 @@ class LockService : Service() {
         view = null
     }
 
-    private fun dial() {
-        aside(DIAL_MS)
-        hide()
-        try {
-            startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: android.content.ActivityNotFoundException) {
-            asideUntil = 0
+    /** Returns the text to show under the number, or null when the call has started. */
+    private fun dial(number: String): String? {
+        if (phone.urgent(number)) {
+            // Android lets only the phone's own app call these numbers.
+            urgent = true
+            aside(URGENT_MS, "emergency number")
+            hide()
+            try {
+                startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: android.content.ActivityNotFoundException) {
+                asideUntil = 0
+            }
+            return null
         }
+        if (!Phone.allowed(this)) return "dial_allow"
+        return if (phone.call(number)) null else "dial_failed"
     }
 
     private fun finish(result: String) {
+        near(false)
+        Report.add(this, "lock over: $result")
         val s = session
         if (s != null && !s.test) store.record(s.id, result)
         session = null
@@ -286,6 +324,7 @@ class LockService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(leaving)
+        near(false)
         handler.removeCallbacksAndMessages(null)
         hide()
         super.onDestroy()
