@@ -9,7 +9,6 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -39,49 +38,59 @@ object Place {
 
     private fun age(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
 
-    /** Calls `done` once, on the main thread, with null when nothing was found. */
+    /** What the phone knows already, the newest first. */
     @SuppressLint("MissingPermission")
-    @Suppress("DEPRECATION")
+    private fun known(m: LocationManager) = (listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER))
+        .mapNotNull { try { m.getLastKnownLocation(it) } catch (_: RuntimeException) { null } }
+        .minByOrNull(::age)
+
+    /**
+     * Calls `done` once, on the main thread, with null when nothing was found.
+     * It listens to every source until one answers: a single question often gets "nothing yet" for an answer.
+     */
+    @SuppressLint("MissingPermission")
     fun find(context: Context, done: (Location?) -> Unit) {
         val m = manager(context)
-        val sources = sources(m)
-        val last = (sources + LocationManager.PASSIVE_PROVIDER).mapNotNull {
-            try { m.getLastKnownLocation(it) } catch (_: RuntimeException) { null }
-        }.minByOrNull(::age)
+        val last = known(m)
         Report.add(context, "location: sources ${names(context)}, last ${last?.let { "${age(it) / 60_000} min old" } ?: "none"}")
         if (last != null && age(last) < FRESH) return done(last)
 
         val handler = Handler(Looper.getMainLooper())
-        val stop = CancellationSignal()
-        val listeners = ArrayList<LocationListener>()
+        val began = SystemClock.elapsedRealtime()
+        val asked = HashSet<String>()
         var open = true
+        var listener: LocationListener? = null
         fun end(found: Location?) {
             if (!open) return
             open = false
             handler.removeCallbacksAndMessages(null)
-            stop.cancel()
-            listeners.forEach(m::removeUpdates)
-            Report.add(context, "location: " + if (found == null) "nothing found" else "found by ${found.provider}")
+            listener?.let(m::removeUpdates)
+            Report.add(context, "location: " + if (found == null) "nothing found"
+                else "found by ${found.provider} after ${(SystemClock.elapsedRealtime() - began) / 1000} s")
             done(found)
         }
-        for (name in sources) try {
-            if (Build.VERSION.SDK_INT >= 30) {
-                m.getCurrentLocation(name, stop, context.mainExecutor) { if (it != null) end(it) }
-            } else {
-                val l = object : LocationListener {
-                    override fun onLocationChanged(l: Location) = end(l)
-                    @Deprecated("Deprecated in Java")
-                    override fun onStatusChanged(p: String?, s: Int, e: Bundle?) = Unit
-                    override fun onProviderEnabled(p: String) = Unit
-                    override fun onProviderDisabled(p: String) = Unit
-                }
-                listeners += l
-                m.requestSingleUpdate(name, l, Looper.getMainLooper())
-            }
-        } catch (e: RuntimeException) {         // this source wants the exact location, or is broken: do without it
-            Report.add(context, "location: $name refused, $e")
+        listener = object : LocationListener {
+            override fun onLocationChanged(l: Location) = end(l)
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(p: String?, s: Int, e: Bundle?) = Unit
+            override fun onProviderEnabled(p: String) = Unit
+            override fun onProviderDisabled(p: String) = Unit
         }
-        handler.postDelayed({ end(last) }, WAIT)
+        fun look() {
+            if (!open) return
+            for (name in sources(m)) if (asked.add(name)) try {     // also a source that is switched on meanwhile
+                m.requestLocationUpdates(name, 1000L, 0f, listener!!, Looper.getMainLooper())
+            } catch (e: RuntimeException) {     // wants the exact location, or is broken: do without it
+                Report.add(context, "location: $name refused, $e")
+            }
+            val now = known(m)
+            when {
+                now != null && age(now) < FRESH -> end(now)
+                SystemClock.elapsedRealtime() - began > WAIT -> end(now)        // an old one is better than none
+                else -> handler.postDelayed(::look, 1000)
+            }
+        }
+        look()
     }
 
     /** The country of the mobile network or the SIM card. Needs no permission. */

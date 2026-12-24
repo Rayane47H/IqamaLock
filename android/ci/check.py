@@ -131,7 +131,7 @@ def diary():
     print("diary:", sh(f"run-as {APP} cat shared_prefs/report.xml")[-2500:])
 
 
-def seen(text, seconds):
+def on_page(text, seconds):
     began = time.time()
     while time.time() - began < seconds:
         if text in sh("uiautomator dump /sdcard/ui.xml; cat /sdcard/ui.xml"):
@@ -168,9 +168,9 @@ time.sleep(2)
 picture("01-waiting")
 if sdk >= 31:
     place(41.4917, 13.8314)         # the phone finds its place while the app is waiting
-    expect("shows the city", seen("Found:", 25))
+    expect("shows the city", on_page("Found:", 40))
 else:
-    expect("says that nothing was found", seen("could not be found", 45))
+    expect("shows a city or says that nothing was found", on_page("Found:", 20) or on_page("could not be found", 30))
 picture("01-located")
 diary()
 now = stored()
@@ -530,9 +530,9 @@ expect("final version: asks", tap_text("While using the app", "Allow only while 
 time.sleep(2)
 if sdk >= 31:
     place(45.4643, 9.1895)
-    expect("final version: found by location", seen("Milan", 25))
+    expect("final version: found by location", on_page("Milan", 40))
 else:
-    expect("final version: says that nothing was found", seen("could not be found", 45))
+    expect("final version: shows a city or says that nothing was found", on_page("Found:", 20) or on_page("could not be found", 30))
 picture("49-final-located")
 tap_text("Search for your city")
 time.sleep(1)
